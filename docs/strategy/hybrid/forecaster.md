@@ -24,17 +24,21 @@ the original order.
   bits) match a single-strategy run. The comparison covers the class, `checkpoint`,
   `context_length`, `bar_freq`, `signal_step` and `device`.
 - **Halves on one checkpoint share the loaded model** even when they differ
-  otherwise (e.g. context length): the second half borrows Toto2's lazily loaded
-  `_model` / `_torch` / `_patch_size`. Safe because `forecaster/toto2.py` is
-  hash-pinned; a copied class without those attributes is simply not shared.
+  otherwise (e.g. context length): the second half borrows the lazily loaded
+  `_model` / `_torch` / `_patch_size`. The lend checks only `checkpoint` and
+  `device`, **not the class**, and reads all three names, so a forecaster class
+  must define every one of them (the comment in `_ready` says a class without them
+  "is simply not shared"; in fact the lend raises `AttributeError`).
+  `forecaster/toto2.py` has them; [timestral.py](timestral.md) holds
+  `_patch_size = None` for this reason.
 - **Stride and horizon are shared**: one engine stride, and `forecast_cache.py`
   decodes every cached forecast with one `forecast_horizon_bars`. A half with
   its own horizon is refused at construction.
 - **Cache key.** `checkpoint`, `context_length`, `bar_freq` and `signal_step` are
   exposed as `"day=…;night=…"` strings — the attributes `forecast_cache.cache_key`
   reads — so a change to **either** half moves the key.
-- One of the three files `forecaster_sha("hybrid")` hashes
+- One of the four files `forecaster_sha("hybrid")` hashes
   ([strategy/wiring.py](../wiring.md) `FORECASTER_FILES`).
 
 ## Related
-[wiring.py](wiring.md) · [router.py](router.md) · [forecaster/toto2.py](../../forecaster/toto2.md) · [run.py](../../run.md) (`precompute_forecasts`)
+[wiring.py](wiring.md) · [router.py](router.md) · [timestral.py](timestral.md) · [forecaster/toto2.py](../../forecaster/toto2.md) · [run.py](../../run.md) (`precompute_forecasts`)

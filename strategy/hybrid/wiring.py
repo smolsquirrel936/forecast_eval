@@ -1,14 +1,21 @@
-"""HYBRID's strategy wiring — UNTUNED; both halves at the reset defaults.
+"""HYBRID's strategy wiring — UNTUNED; Timestral-209M, both halves at the reset bands.
 
 **The DAY half trades the DAY session and the NIGHT half the NIGHT session**, and
 a lot may carry across a session change (``forced_close`` False), as in
 ``fullday``. Each half's knobs are prefixed ``day_`` / ``night_``.
 
-**These values were not chosen for the hybrid.** They are ``main``'s reset day
-and night packages (DAYNIGHT_TOTO2_RESET_PLAN, ``20767bb``): day ±0.001 /
-``min_prob`` 0.65, night ±0.00045 / 0.5, both two-sided Toto2-1B at context 3008,
-no exit rule. There is no ``results_hybrid.tsv`` row yet; ``iter01`` of
-``autoresearch_trading_plan_hybrid_split07.md`` — this package unedited — sets the first
+**These values were not chosen for the hybrid.** The emitters and traders are
+``main``'s reset day and night packages (DAYNIGHT_TOTO2_RESET_PLAN, ``20767bb``):
+day ±0.001 / ``min_prob`` 0.65, night ±0.00045 / 0.5, two-sided, no exit rule.
+
+**Timestral rebuild (2026-11-25, user decision).** Both halves forecast with
+Timestral-209M (``hybrid/timestral.py``, copied from live fullday's adapter on
+``simtrade_0929``) at context 2048, horizon 5 and stride 5 — live fullday
+iter14's frame. Until then both were Toto2-1B at context 3008 with horizon and
+stride 30; ``day_forecaster`` / ``night_forecaster`` = ``toto2`` with the old
+checkpoint and context still builds that. There is no ``results_hybrid.tsv``
+row yet; ``iter01`` of ``autoresearch_trading_plan_hybrid_split07.md`` — this
+package unedited, on branch ``autoresearch_split_0.7_hybrid`` — sets the first
 best.
 
 **The twelve CLI knobs.** ``real_data.py`` resolves twelve unprefixed knobs for
@@ -46,9 +53,9 @@ from .router import RoutedEmitter, RoutedExitRule, RoutedTrader, SessionTrail
 #       so the committed package is what a results row scored.
 PARAMS: Dict[str, Any] = {
     # shared
-    "context_length": 3008,         # history window: max of the halves' contexts
-    "horizon_bars": 30,
-    "stride_bars": 30,
+    "context_length": 2048,         # history window: max of the halves' contexts
+    "horizon_bars": 5,
+    "stride_bars": 5,
     "max_position": 1,
     "forced_close": False,
     # take-profit trail (exits/profit_trail.py) — one rule for the POSITION,
@@ -78,9 +85,10 @@ PARAMS: Dict[str, Any] = {
     "full_confidence_prob": None,
     "aggression_ticks": None,
     "max_aggression_ticks": None,
-    # DAY half (main:strategy/day at the reset)
-    "day_checkpoint": "Datadog/Toto-2.0-1B",
-    "day_context_length": 3008,
+    # DAY half (main:strategy/day at the reset; Timestral since 2026-11-25)
+    "day_forecaster": "timestral",  # 'timestral' (hybrid/timestral.py) or 'toto2'
+    "day_checkpoint": "mistralai/Timestral-209M",
+    "day_context_length": 2048,
     "day_buy_threshold": 0.001,
     "day_sell_threshold": -0.001,
     "day_min_prob": 0.65,
@@ -88,9 +96,10 @@ PARAMS: Dict[str, Any] = {
     "day_aggression_ticks": 0,
     "day_max_aggression_ticks": None,
     "day_stop_pct": None,
-    # NIGHT half (main:strategy/night at the reset)
-    "night_checkpoint": "Datadog/Toto-2.0-1B",
-    "night_context_length": 3008,
+    # NIGHT half (main:strategy/night at the reset; Timestral since 2026-11-25)
+    "night_forecaster": "timestral",  # 'timestral' (hybrid/timestral.py) or 'toto2'
+    "night_checkpoint": "mistralai/Timestral-209M",
+    "night_context_length": 2048,
     "night_buy_threshold": 0.00045,
     "night_sell_threshold": -0.00045,
     "night_min_prob": 0.5,
@@ -160,6 +169,7 @@ def make_strategy(
             horizon_bars=p["horizon_bars"],
             context_length=p[f"{half}_context_length"],
             checkpoint=p[f"{half}_checkpoint"],
+            forecaster=p[f"{half}_forecaster"],
         )
         for half, build in (("day", make_day_forecaster), ("night", make_night_forecaster))
     }

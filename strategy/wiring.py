@@ -30,9 +30,12 @@ SESSIONS = ("day", "night", "fullday", "hybrid")
 # Why:  `hybrid` routes between two halves, each with its own construction site,
 #       so a change to either half's forecaster -- or to the router -- is a
 #       stream change and must move the sha. Hashing one file would miss two of
-#       the three. The single-file packages keep their exact previous digest.
+#       the three. Since 2026-11-25 both halves build from the package's own
+#       Timestral adapter, so it is hashed too. The single-file packages keep
+#       their exact previous digest.
 FORECASTER_FILES = {
-    "hybrid": ("forecaster.py", "day_half/forecaster.py", "night_half/forecaster.py"),
+    "hybrid": ("forecaster.py", "timestral.py", "day_half/forecaster.py",
+               "night_half/forecaster.py"),
 }
 
 

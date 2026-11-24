@@ -292,8 +292,9 @@ def test_the_history_window_must_cover_the_wider_half():
 
 
 def test_hybrid_sha_covers_the_router_and_both_halves():
+    # timestral.py since the 2026-11-25 Timestral rebuild: both halves build from it.
     assert seam.FORECASTER_FILES["hybrid"] == (
-        "forecaster.py", "day_half/forecaster.py", "night_half/forecaster.py")
+        "forecaster.py", "timestral.py", "day_half/forecaster.py", "night_half/forecaster.py")
     assert len(seam.forecaster_sha("hybrid")) == 12
 
 

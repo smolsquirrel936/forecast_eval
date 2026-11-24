@@ -1,23 +1,28 @@
 # [strategy/hybrid/day_half/forecaster.py](../../../../strategy/hybrid/day_half/forecaster.py)
 
 **Role:** HYBRID's DAY-half Forecaster construction site.
-**Pipeline:** builds the `Toto2Forecaster` that [RoutedForecaster](../forecaster.md) uses for DAY-session boundaries.
-**Depends on:** [forecaster/toto2.py](../../../forecaster/toto2.md)   **Used by:** [strategy/hybrid/wiring.py](../wiring.md)
+**Pipeline:** builds the `TimestralForecaster` (or `Toto2Forecaster`) that [RoutedForecaster](../forecaster.md) uses for DAY-session boundaries.
+**Depends on:** [strategy/hybrid/timestral.py](../timestral.md), [forecaster/toto2.py](../../../forecaster/toto2.md)   **Used by:** [strategy/hybrid/wiring.py](../wiring.md)
 
 ## Responsibility
-`make_forecaster(...)` builds the DAY half's Toto2 forecaster from the
-`day_checkpoint` / `day_context_length` knobs and the shared stride and horizon.
+`make_forecaster(...)` builds the DAY half's forecaster from the
+`day_forecaster` / `day_checkpoint` / `day_context_length` knobs and the shared
+stride and horizon. `day_forecaster` is `timestral` (the package's adapter, the
+default since 2026-11-25) or `toto2`; anything else raises `ValueError`, and
+`timestral` refuses a `bar_freq`.
 
 ## Public surface
 | Symbol | Kind | One-liner |
 |---|---|---|
-| `make_forecaster(*, warmup_bars, stride_bars, horizon_bars, context_length, checkpoint, device="auto", bar_freq=None, signal_step="last")` | function | the half's `Forecaster` |
+| `make_forecaster(*, warmup_bars, stride_bars, horizon_bars, context_length, checkpoint, device="auto", bar_freq=None, signal_step="last", forecaster="timestral")` | function | the half's `Forecaster` |
 
 ## Key points / gotchas
 - **Copied from `main:strategy/day/forecaster.py`**, import depth changed. Thin by
   design: to change model internals, copy the class body from
-  [forecaster/toto2.py](../../../forecaster/toto2.md) in here first.
-- **One of the three files `forecaster_sha("hybrid")` hashes**
+  [forecaster/toto2.py](../../../forecaster/toto2.md) or
+  [strategy/hybrid/timestral.py](../timestral.md) in here first. A copied class
+  ends the router's instance sharing (it compares classes).
+- **One of the four files `forecaster_sha("hybrid")` hashes**
   ([strategy/wiring.py](../../wiring.md) `FORECASTER_FILES`), so an edit here is a
   forecast-stream change in `results_hybrid.tsv`.
 - It reads the **continuous DAY+NIGHT history**, not DAY bars only. Filtering to
