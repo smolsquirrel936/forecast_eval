@@ -49,7 +49,9 @@ correct:
 
 - **`bar_idx` restarts at 0 in every folder**, so a bar is keyed by
   (folder, bar_idx). A forecast's realized return is the price `horizon` bars
-  later along the soak's whole bar series, so a horizon that crosses a restart
+  later along the soak's whole bar series (the forecast event's own
+  `horizon_bars` when it logs one, since 2026-11-26: a hybrid with per-half
+  horizons has no single one; the page then labels the horizon `per-half`), so a horizon that crosses a restart
   is still scored, against the next bars the model actually saw.
 - **Fills and trades are the ledger's, not a folder's** (since 2026-11-21).
   `live/cli.py` seeds the replayed ledger into each resumed run

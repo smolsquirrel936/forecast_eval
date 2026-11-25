@@ -82,6 +82,9 @@ field order, so a decoded payload compares equal to the computed one.
 ## Key gotchas
 
 - A `meta.json` whose full key does not match its folder raises `RuntimeError`.
+- A forecaster whose `forecast_horizon_bars` is None (a hybrid with per-half
+  horizons, since 2026-11-26) raises `ValueError` before the cache is touched:
+  every row is decoded with one horizon.
 - Changing the tape, `forecaster.py`, the checkpoint, the horizon or the venv
   starts a new folder and computes from scratch. That is intended.
 - The cache does not know about the held-out split. It stores the whole tape's

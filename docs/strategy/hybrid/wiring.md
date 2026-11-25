@@ -22,12 +22,13 @@ half's Forecaster, SignalEmitter, Trader and optional percent stop from its
 ## The knobs
 | knob | meaning here |
 |---|---|
-| `stride_bars`, `horizon_bars` | **shared** by both halves (the engine has one stride; the forecast cache decodes one horizon) |
+| `stride_bars`, `horizon_bars` | **shared** by both halves (the engine has one stride; the forecast cache decodes one horizon). `horizon_bars` None (since 2026-11-26): each half keeps its own, and the run must not pass `--forecast-cache` |
 | `context_length` | the history window the run loop materialises — **must equal** `max(day_context_length, night_context_length)` |
 | `max_position`, `forced_close` | one position, both traders; no close at a session change |
 | `checkpoint`, `buy_threshold`, `sell_threshold`, `min_prob`, `full_confidence_prob`, `aggression_ticks`, `max_aggression_ticks` | **inert**: None, and `make_strategy` refuses a value, so a typed `--buy-threshold` fails rather than being ignored |
 | `day_*` / `night_*` | `forecaster` (`timestral` or `toto2`), `checkpoint`, `context_length`, the band, `min_prob`, `full_confidence_prob`, `aggression_ticks`, `max_aggression_ticks`, `stop_pct` for that half |
 | `tp_arm_pct`, `tp_trail_pct`, `tp_giveback_frac` | one position-level take-profit trail (`exits/profit_trail.py`) beside the routed stops; all None is off |
+| `day_emitter_feed` / `night_emitter_feed` | `all` (default): the half's emitter sees every forecast; `own`: only its own session's (`router.RoutedEmitter`, 2026-11-26) |
 | `day_tp_*` / `night_tp_*` | the same three knobs per session, built into a `router.SessionTrail` over the same one best price; a session left None never fires the trail. **Exclusive** with the `tp_*` trail (`make_strategy` refuses both) |
 
 ## Key points / gotchas

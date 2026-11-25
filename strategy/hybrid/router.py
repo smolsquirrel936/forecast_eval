@@ -4,8 +4,9 @@
 HYBRID has two of each, so the objects here stand in for them and send every call
 to the half whose session it is (``environment.classify_session``):
 
-  * ``RoutedEmitter``   — both halves see every forecast; the decision is the
-    half's of ``forecast.timestamp``'s session;
+  * ``RoutedEmitter``   — both halves see every forecast (or, with a half's
+    feed ``own``, only its own session's); the decision is the half's of
+    ``forecast.timestamp``'s session;
   * ``RoutedTrader``    — ``on_signal`` / ``submit_exit`` by ``market.session``;
     ``on_fill`` to **both**, so the halves always agree on the one position;
     a live roll's re-open restores the original entry in both (2026-11-11);
@@ -52,8 +53,29 @@ class RoutedEmitter(SignalEmitter):
     #       session's forecasts was tried first and split that memory at every
     #       session change: with identical settings it diverged from a single
     #       emitter on 251 of 78 648 boundaries (Step 0 parity, 2026-10-26).
-    def __init__(self, day: SignalEmitter, night: SignalEmitter):
+    # Tech: `day_feed` / `night_feed` = "own" stops handing that half the other
+    #       session's forecasts; "all" (the default) is the behaviour above.
+    # Why:  when the halves forecast from different series (the ridge hybrid,
+    #       each half on its own session's bars, 2026-11-26) a half's trend
+    #       filter should hold only its own forecasts' prices, as the standalone
+    #       package it copies does; the other half's forecasts come from another
+    #       series.
+    FEEDS = ("all", "own")
+
+    def __init__(self, day: SignalEmitter, night: SignalEmitter, *,
+                 day_feed: str = "all", night_feed: str = "all"):
+        for name, feed in (("day_feed", day_feed), ("night_feed", night_feed)):
+            if feed not in self.FEEDS:
+                raise ValueError(f"{name} {feed!r} is not one of {self.FEEDS}")
         self.halves: Dict[str, SignalEmitter] = {"DAY": day, "NIGHT": night}
+        self.feeds: Dict[str, str] = {"DAY": day_feed, "NIGHT": night_feed}
+
+    def _fed(self, sess: str) -> Dict[str, SignalEmitter]:
+        # Tech: the halves this forecast reaches: the deciding half always, the
+        #       other half only when its feed is "all".
+        # Why:  the deciding half must see its own forecast to decide on it.
+        return {s: em for s, em in self.halves.items()
+                if s == sess or self.feeds[s] == "all"}
 
     def _session(self, forecast: Optional[Forecast]) -> str:
         # Tech: the session this forecast's decision belongs to; refuse a missing one.
@@ -65,12 +87,12 @@ class RoutedEmitter(SignalEmitter):
 
     def emit(self, forecast: Optional[Forecast]) -> Direction:
         sess = self._session(forecast)
-        out = {s: em.emit(forecast) for s, em in self.halves.items()}
+        out = {s: em.emit(forecast) for s, em in self._fed(sess).items()}
         return out[sess]
 
     def emit_signal(self, forecast: Optional[Forecast]) -> Signal:
         sess = self._session(forecast)
-        out = {s: em.emit_signal(forecast) for s, em in self.halves.items()}
+        out = {s: em.emit_signal(forecast) for s, em in self._fed(sess).items()}
         return out[sess]
 
 

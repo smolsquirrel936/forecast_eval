@@ -840,9 +840,13 @@ def collect_run(dep: Deployment, outputs: Path, now: datetime) -> Dict[str, Any]
                            else path[len(path) // 2] <= last))
             veto = "trend" if path_ok else "trend or path"
             vetoes[veto] += 1
+        # Tech: score at the forecast's own logged horizon, else the deployment's.
+        # Why:  a hybrid with per-half horizons (horizon_bars None, 2026-11-26)
+        #       has no single one; each forecast event carries its half's.
+        h = e.get("horizon_bars") or horizon
         i = bar_pos.get((e["_run"], e["bar_idx"]))
-        future = (bars[i + horizon]["price"]
-                  if i is not None and i + horizon < len(bars) else None)
+        future = (bars[i + h]["price"]
+                  if i is not None and i + h < len(bars) else None)
         last = p.get("last_price")
         realized = (future / last - 1) if (future and last) else None
         if realized is not None and r != 0 and realized != 0:
@@ -928,7 +932,7 @@ def collect_run(dep: Deployment, outputs: Path, now: datetime) -> Dict[str, Any]
         "params": {
             "sessions": params.get("sessions", []),
             "buy": None if halves else buy, "sell": None if halves else sell,
-            "min_prob": None if halves else min_prob, "halves": halves, "horizon": horizon, "stride": params.get("stride_bars"),
+            "min_prob": None if halves else min_prob, "halves": halves, "horizon": horizon if params.get("horizon_bars", 30) is not None else "per-half", "stride": params.get("stride_bars"),
             "ctx": params.get("context_length"), "ckpt": params.get("checkpoint"),
             "max_position": params.get("max_position"), "long_only": long_only,
             "git": params.get("git_commit"), "dirty": params.get("git_dirty"),

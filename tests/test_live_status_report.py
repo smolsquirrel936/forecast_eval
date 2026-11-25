@@ -793,3 +793,18 @@ def test_price_chart_draws_each_round_trip_by_result(tmp_path):
     assert win["hovertext"][0].startswith("#1 LONG 100 → 103")
     assert loss["hovertext"][0].startswith("#2 SHORT 102 → 103")
     assert "held 0h 1m" in loss["hovertext"][0]
+
+def test_a_forecast_is_scored_at_its_own_logged_horizon(tmp_path, monkeypatch):
+    """A hybrid with per-half horizons (horizon_bars None, 2026-11-26) has no one
+    horizon, so each forecast event's own `horizon_bars` wins over params'. The
+    fixture's forecast 0 hits at params' 2 bars (102 > 100) and misses at 4 (98)."""
+    _fake_packages(tmp_path, monkeypatch)
+    out, log = _outputs(tmp_path)
+    path = out / "live_night_20260930_080000" / "session.jsonl"
+    text = path.read_text(encoding="utf-8")
+    old = '{"event": "forecast", "bar_idx": 0,'
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, '{"event": "forecast", "bar_idx": 0, "horizon_bars": 4,'),
+                    encoding="utf-8")
+    (r,) = sr.collect(out, log, NOW, processes=_procs(), hardware=HW, tz=UTC)["runs"]
+    assert (r["decisions"]["hit"], r["decisions"]["n_eval"]) == (1, 2)
