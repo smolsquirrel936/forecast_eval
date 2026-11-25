@@ -46,7 +46,10 @@ been written to pass by accident:
 - **Reach.** `_warmup_contracts` returns "the listed months up to and including
   the front one", so a minute the front month missed can be filled only from an
   *earlier* month. A live side without that restriction would be handed prints
-  the deployment cannot fetch.
+  the deployment cannot fetch. **Since 2026-11-26 `collapse_front_month` does not
+  fill at all** (front month only), so the live side matches the `*_front.csv`
+  tapes; against a shipped tape every one of its earlier-month fills shows as a
+  tape-only minute. Check with `--tape ...\TXF_RPT_minute_<x>_front.csv`.
 - **The splice instant.** `front_month_at` is passed **unbound** — its default is
   `ROLL_AT`, NIGHT's 15:30, for every deployment. Binding the policy here would
   quietly repair the divergence the check exists to find.

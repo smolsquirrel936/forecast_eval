@@ -19,7 +19,7 @@ Output is schema-identical to `real_data.load_minute_bars`.
 | `kbars_to_bars(kbars, *, drop_zero_volume=True, policy=None, source_label="right")` | function | pure conversion; `policy=None` keeps every bar |
 | `fetch_bars(api, contract, start, end, *, policy, now=None)` | function | one `kbars` call + conversion + in-progress-bar truncation; **`policy` is required** |
 | `fetch_bars_continuous(api, contracts, start, end, *, policy, cache_path=None, now=None)` | function | every listed month + the cache, spliced into one front-month series |
-| `collapse_front_month(frames, *, front_month_at=None)` | function | one row per minute, from the **calendar's** front month; volume breaks the tie |
+| `collapse_front_month(frames, *, front_month_at=None)` | function | one row per minute, from the **calendar's** front month only (a minute it missed has no row, since 2026-11-26); volume breaks a tie between two rows of it |
 | `load_bar_cache(path)` / `save_bar_cache(path, bars, keep=30 000)` | functions | the local tail that survives a delisting |
 | `CACHE_KEEP_BARS` | constant | 30 000 — ten contexts' worth |
 
@@ -44,8 +44,20 @@ tape used to switch **one day after each expiry** — a rule no deployment could
 execute, since the roll must precede expiry to be tradeable. It now switches at
 `roll_at(month, policy)`, i.e. at this module's own `front_month_at`. Tape and
 live stream are one rule, and the §0.3 divergence of 1 d 8 h 30 m is closed.
-It stays as the *tie-break*, because a minute the front month did not print is
-better filled from the other month than dropped.
+~~It stays as the *tie-break*, because a minute the front month did not print is
+better filled from the other month than dropped.~~
+
+**Since 2026-11-26 a minute the front month did not print is dropped**, not
+filled from the other month. The fill put the expiring month's print (84–325 pt
+basis spikes) into warm-up history after every roll, while the tick path never
+does: after the roll it sees the new month's ticks only ([bars](bars.md)
+`discard_open`). Measured 2026-11-25, the spikes were where the Timestral fullday
+and hybrid-night configs earned most of their backtest PnL. Dropping makes warm-up
+history and live bars one series, the one the `*_front.csv` tapes carry
+([build_session_tapes](../tools/build_session_tapes.md) `--front-only`). Volume
+now only picks between two front-month rows for one minute (cache and fetch both
+holding it). A bar cache written before the change still holds the old fill rows;
+the next collapse drops them, because they are not the calendar's front month.
 
 The rule passed in is [roll](roll.md)`.front_month_at` **bound to the running
 deployment's policy** (`live/cli.py`), deliberately the same instant the live

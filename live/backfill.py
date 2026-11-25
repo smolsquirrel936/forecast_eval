@@ -252,7 +252,7 @@ def collapse_front_month(
     """Merge per-contract bar frames into one front-month-continuous series.
 
     With `front_month_at`, each minute is taken from the month that rule says was
-    front — falling back to the most-traded row when that month did not print.
+    front; a minute that month did not print has no row (since 2026-11-26).
     Without it, the most-traded row wins outright.
     """
     # Tech: concatenate; rank each row by (is the calendar's front month, volume)
@@ -278,19 +278,27 @@ def collapse_front_month(
     #       stopped trading — the warm-up context and the tape would disagree for
     #       a day and a half every month, and nothing would detect it.
     #
-    #       Volume stays as the tie-break rather than being removed: a minute the
-    #       front month did not print is better filled from the other month than
-    #       dropped, and that is exactly what the fallback does.
+    #       UPDATED 2026-11-26: a minute the front month did not print is now
+    #       **dropped**, not filled from the other month. The fill put the
+    #       expiring month's print (84-325 pt basis) into the warm-up history
+    #       after each roll, while the tick path, which builds the bars a
+    #       deployment trades on, never does: after the roll it sees the new
+    #       month's ticks only (`bars.py` `discard_open`). Dropping makes warm-up
+    #       history and live bars one series, the one the `*_front.csv` tapes
+    #       carry (`tools/build_session_tapes.py --front-only`). Volume now
+    #       only picks between two rows of the front month for one minute
+    #       (cache and fetch both holding it).
     usable = [f for f in frames if f is not None and not f.empty]
     if not usable:
         return pd.DataFrame(columns=BAR_COLUMNS)
     df = pd.concat(usable, ignore_index=True)
     if front_month_at is not None and "contract" in df.columns:
         wanted = df["timestamp"].map(front_month_at).astype(str)
-        df = df.assign(_is_front=(df["contract"].astype(str) == wanted))
-        df = df.sort_values(["timestamp", "_is_front", "volume"])
+        df = df[(df["contract"].astype(str) == wanted).to_numpy()]
+        if df.empty:
+            return pd.DataFrame(columns=BAR_COLUMNS)
+        df = df.sort_values(["timestamp", "volume"])
         df = df.drop_duplicates(subset="timestamp", keep="last")
-        df = df.drop(columns="_is_front")
     else:
         df = df.sort_values(["timestamp", "volume"])
         df = df.drop_duplicates(subset="timestamp", keep="last")

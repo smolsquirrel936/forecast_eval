@@ -9,7 +9,8 @@ Three properties carry it, and each one is a way the check could be made to pass
 by accident — the last of them by someone repairing the very defect it found:
 
   * the reach is "front month plus earlier", so a minute only a *later* month
-    printed is out of reach and drops, while an *earlier* month fills;
+    printed is out of reach and drops (since 2026-11-26 an *earlier* month's
+    print drops too: the live path keeps the front month only);
   * the splice instant is `front_month_at` **bound to the deployment's policy**,
     because that is the argument `live/cli.py:645` passes — it passed the bare
     function until 2026-09-01, and that omission was the defect this check found;
@@ -79,13 +80,13 @@ def test_a_minute_only_a_later_month_printed_is_out_of_reach():
     assert got.empty
 
 
-def test_a_minute_the_front_month_missed_is_filled_from_an_earlier_month():
-    """The fallback the live path really has: after 15:30 the front month is
-    202609, and a minute only 202608 printed is better filled than dropped."""
+def test_a_minute_the_front_month_missed_is_dropped_since_2026_11_26():
+    """After 15:30 the front month is 202609; a minute only 202608 printed has no
+    bar on the live path (no earlier-month fill), as on the `*_front.csv` tapes."""
     got = live_series(_bars([
         ("2026-08-18 16:00", "202608", 24000.0, 500.0),
     ]), SessionPolicy.night())
-    assert list(got["contract"]) == ["202608"]
+    assert got.empty
 
 
 def test_the_front_month_wins_over_a_higher_volume_other_month():
