@@ -13,7 +13,7 @@ file cannot drift from the tuned configuration the way its predecessor did.
 | Symbol | Kind | One-liner |
 |---|---|---|
 | `SESSIONS` | tuple | `("day", "night", "fullday", "hybrid")` — what `--strategy` renders its `choices=` from |
-| `FORECASTER_FILES` | dict | per package, the forecaster files `forecaster_sha` hashes; unlisted packages hash `forecaster.py` alone. `hybrid` lists its router and both halves' construction sites |
+| `FORECASTER_FILES` | dict | per package, the forecaster files `forecaster_sha` hashes; unlisted packages hash `forecaster.py` alone. `hybrid` lists its router, its Timestral adapter (`timestral.py`, since 2026-11-25) and both halves' construction sites |
 | `params(session)` | function | that session's declared default knobs, as a fresh copy |
 | `make_strategy(session, **kwargs)` | function | that session's `{forecaster, emitter, make_trader, exit_rule, forced_close, params}` |
 | `forecaster_sha(session)` | function | 12-hex sha256 of that package's forecaster file(s), concatenated in `FORECASTER_FILES` order — the `results_<session>.tsv` column. A one-file package's digest is unchanged by the multi-file form |

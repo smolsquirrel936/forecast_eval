@@ -23,6 +23,11 @@ on ``autoresearch_hybrid_tptrail_1111``): per session, day arm 0.10 / trail 0.03
 night arm 0.12 / trail 0.02, over one best price since entry — a user decision;
 see the block under ``PARAMS``. Train Calmar 11.9828, held-out net +20 333.
 
+**Forecaster knob (from ``main``, 2026-11-26 merge).** ``day_forecaster`` /
+``night_forecaster`` pick ``toto2`` or ``timestral`` (``hybrid/timestral.py``);
+both are ``toto2`` here, so this package is the adopted config unchanged.
+``main``'s untuned package uses Timestral-209M at context 2048, horizon/stride 5.
+
 **The twelve CLI knobs.** ``real_data.py`` resolves twelve unprefixed knobs for
 every package. Four mean the same here as anywhere: ``stride_bars`` and
 ``horizon_bars`` (shared by both halves — see ``forecaster.py``),
@@ -91,6 +96,7 @@ PARAMS: Dict[str, Any] = {
     "aggression_ticks": None,
     "max_aggression_ticks": None,
     # DAY half (main:strategy/day at the reset)
+    "day_forecaster": "toto2",  # 'timestral' (hybrid/timestral.py) or 'toto2'
     "day_checkpoint": "Datadog/Toto-2.0-1B",
     "day_context_length": 3008,
     "day_buy_threshold": 0.0005,
@@ -121,6 +127,7 @@ PARAMS: Dict[str, Any] = {
     "day_open_block_start": 9.5,
     "day_open_block_end": 13,
     # NIGHT half (main:strategy/night at the reset)
+    "night_forecaster": "toto2",  # 'timestral' (hybrid/timestral.py) or 'toto2'
     "night_checkpoint": "Datadog/Toto-2.0-1B",
     "night_context_length": 3008,
     "night_buy_threshold": 0.0007,
@@ -218,6 +225,7 @@ def make_strategy(
             horizon_bars=p["horizon_bars"],
             context_length=p[f"{half}_context_length"],
             checkpoint=p[f"{half}_checkpoint"],
+            forecaster=p[f"{half}_forecaster"],
         )
         for half, build in (("day", make_day_forecaster), ("night", make_night_forecaster))
     }

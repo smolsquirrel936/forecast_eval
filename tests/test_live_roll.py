@@ -238,11 +238,30 @@ def test_the_calendar_beats_volume_at_the_roll_instant():
     assert list(out["contract"]) == ["202609", "202610"]
 
 
-def test_a_minute_the_front_month_did_not_print_is_filled_not_dropped():
-    # Better filled from the other month than lost: the fallback is volume.
+def test_a_minute_the_front_month_did_not_print_is_dropped():
+    # Since 2026-11-26: no fill from the expiring month (a basis-sized spike),
+    # matching the tick path, which sees the new month's ticks only.
+    old = _frame([("2026-09-15 15:31", 101.0, 900),
+                  ("2026-09-15 15:32", 102.0, 900)], contract="202609")
+    new = _frame([("2026-09-15 15:32", 202.0, 10)], contract="202610")
+    out = collapse_front_month([old, new], front_month_at=_night_front)
+    assert list(out["price"]) == [202.0]
+    assert list(out["contract"]) == ["202610"]
+
+
+def test_only_the_expiring_month_after_the_roll_gives_an_empty_frame():
     old = _frame([("2026-09-15 15:31", 101.0, 900)], contract="202609")
     out = collapse_front_month([old], front_month_at=_night_front)
-    assert list(out["price"]) == [101.0]
+    assert out.empty
+    assert list(out.columns) == ["timestamp", "price", "volume", "contract"]
+
+
+def test_two_rows_of_the_front_month_for_one_minute_keep_the_larger_volume():
+    # Cache and fresh fetch can both hold a minute; volume picks between them.
+    a = _frame([("2026-09-15 15:31", 201.0, 5)], contract="202610")
+    b = _frame([("2026-09-15 15:31", 202.0, 50)], contract="202610")
+    out = collapse_front_month([a, b], front_month_at=_night_front)
+    assert list(out["price"]) == [202.0]
 
 
 def test_the_splice_is_chronological_and_has_one_row_per_minute():

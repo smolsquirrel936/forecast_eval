@@ -105,8 +105,12 @@ def session_labels(stamps: pd.Series) -> pd.Series:
 
 
 def front_month_tape(bars: pd.DataFrame, labels: pd.Series,
-                     policy: SessionPolicy) -> pd.DataFrame:
-    """One deployment's tape: front-month-continuous, its sessions only."""
+                     policy: SessionPolicy, *,
+                     fill_from_earlier: bool = True) -> pd.DataFrame:
+    """One deployment's tape: front-month-continuous, its sessions only.
+
+    `fill_from_earlier=False` is the front-only variant: a minute the front month
+    did not print gets no bar at all (`--front-only`)."""
     # Tech: rank each candidate row by (is it the calendar's front month, volume)
     #       and keep the best one per minute.
     # Why:  `collapse_front_month`'s ordering, for the reason given there — the
@@ -137,7 +141,18 @@ def front_month_tape(bars: pd.DataFrame, labels: pd.Series,
     #       the deployment at precisely the moment §1 wants parity. The holes in
     #       §0.2 are **not** what this buys — those are closed by the roll instant
     #       alone, and the last-trading-day bar counts are identical without it.
+    #
+    #       MEASURED 2026-11-25: those spikes are where the Timestral fullday and
+    #       hybrid-night configs earned most of their backtest PnL, and the
+    #       engine filled on them at prices a deployment holding the new month
+    #       cannot get. Live's tick path never makes such a bar: after the roll
+    #       it builds bars from the new month's ticks only (`live/bars.py`
+    #       `discard_open`), so the fallback matches only live's backfill.
+    #       `fill_from_earlier=False` drops these minutes instead, which is what
+    #       the tick path does.
     earlier = ranked["contract"].to_numpy().astype(int) < want.astype(int)
+    if not fill_from_earlier:
+        earlier[:] = False
     ranked = ranked[ranked["_front"].to_numpy() | earlier]
 
     picked = (ranked.sort_values(["datetime", "_front", "volume"], kind="stable")
@@ -217,6 +232,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--dry-run", action="store_true",
                     help="build and check in memory; write nothing")
+    ap.add_argument("--front-only", action="store_true",
+                    help="no earlier-month fallback; writes *_front.csv beside "
+                         "the shipped tapes instead of over them")
     args = ap.parse_args(argv)
 
     t0 = _time.time()
@@ -234,7 +252,8 @@ def main(argv=None) -> int:
     built = {}
     for name, factory, start in TAPES:
         policy = factory()
-        tape = front_month_tape(bars, labels, policy)
+        tape = front_month_tape(bars, labels, policy,
+                                fill_from_earlier=not args.front_only)
         if start is not None:
             # Tech: truncate after the front-month selection, not before.
             # Why:  the selection is per-minute and stateless, so the rows are the
@@ -321,6 +340,11 @@ def main(argv=None) -> int:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for name, tape in built.items():
+        # Tech: the front-only build writes `<name>_front.csv`.
+        # Why:  every recorded result was measured on the shipped tapes; a
+        #       variant written over them would make all of it unreproducible.
+        if args.front_only:
+            name = name.replace(".csv", "_front.csv")
         path = args.out_dir / name
         # Tech: CRLF, exactly as the shipped tapes are written.
         # Why:  `dataset/NOTE.md` records all four files as CRLF, and T4 diffs the

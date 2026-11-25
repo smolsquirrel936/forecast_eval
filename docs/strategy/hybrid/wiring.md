@@ -26,7 +26,7 @@ half's Forecaster, SignalEmitter, Trader and optional percent stop from its
 | `context_length` | the history window the run loop materialises — **must equal** `max(day_context_length, night_context_length)` |
 | `max_position`, `forced_close` | one position, both traders; no close at a session change |
 | `checkpoint`, `buy_threshold`, `sell_threshold`, `min_prob`, `full_confidence_prob`, `aggression_ticks`, `max_aggression_ticks` | **inert**: None, and `make_strategy` refuses a value, so a typed `--buy-threshold` fails rather than being ignored |
-| `day_*` / `night_*` | `checkpoint`, `context_length`, the band, `min_prob`, `full_confidence_prob`, `aggression_ticks`, `max_aggression_ticks`, `stop_pct` for that half |
+| `day_*` / `night_*` | `forecaster` (`timestral` or `toto2`), `checkpoint`, `context_length`, the band, `min_prob`, `full_confidence_prob`, `aggression_ticks`, `max_aggression_ticks`, `stop_pct` for that half |
 | `tp_arm_pct`, `tp_trail_pct`, `tp_giveback_frac` | one position-level take-profit trail (`exits/profit_trail.py`) beside the routed stops; all None is off |
 | `day_tp_*` / `night_tp_*` | the same three knobs per session, built into a `router.SessionTrail` over the same one best price; a session left None never fires the trail. **Exclusive** with the `tp_*` trail (`make_strategy` refuses both) |
 
@@ -61,6 +61,10 @@ half's Forecaster, SignalEmitter, Trader and optional percent stop from its
   forecast schedules, 70/30: median test net 3656 → 11460 (up on 5/6), train
   Calmar 3.09 → 2.19 (down on 4/6), drawdown deeper, worse since 2026-08-21 on
   6/6. `--param night_allow_open=false` restores the closes-only half.
+- **Forecaster knob (from `main`, 2026-11-26 merge):** `day_forecaster` /
+  `night_forecaster` pick `toto2` or `timestral` ([timestral.py](timestral.md)).
+  Both are `toto2` here (context 3008, horizon/stride 30), so the package is the
+  adopted config unchanged; `main`'s untuned package runs Timestral-209M.
 - **Registered for live** (2026-10-27) as `PINNED_HYBRID` in `live/config.py`:
   named package `hybrid`, file slug `hybrid` (never fullday's `day_night`). Live
   builds from this same `make_strategy`.
