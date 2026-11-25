@@ -116,6 +116,43 @@ minute (so its highest-volume collapse stays the no-op it has always been), no N
 closes, strictly monotonic timestamps, no duplicates, `float64` OHLCV, and each
 tape carries only its own sessions.
 
+## Front-only tapes: `--front-only` (2026-11-26)
+
+```powershell
+uv run --no-sync python -m forecast_eval.tools.build_session_tapes `
+  --src     \\DESKTOP-SQUIRRE\dataset\RPT\TXF_RPT_minute_bycontract.csv `
+  --out-dir \\DESKTOP-SQUIRRE\dataset\RPT --front-only
+```
+
+Same build with the earlier-month fallback off (`front_month_tape(...,
+fill_from_earlier=False)`): a minute the front month did not print gets **no
+bar**. Writes `TXF_RPT_minute{,_day,_night,_fullday}_front.csv` *beside* the
+shipped tapes, never over them, so every recorded result stays reproducible.
+
+**Why.** Measured 2026-11-25, the fallback's basis spikes are where the Timestral
+fullday (live iter14) and hybrid-night configs earned most of their backtest PnL,
+and the engine filled on them at prices a deployment holding the new month cannot
+get. Live's **tick** path never makes such a bar: after the roll it builds bars
+from the new month's ticks only ([`live/bars.py`](../live/bars.md)
+`discard_open`). The fallback matches only live's history backfill
+(`collapse_front_month`), so the "live produces them" reason above holds for
+warm-up history but not for the bars a deployment trades on.
+
+Measured on the 2026-11-06 tapes. Each front-only tape equals the shipped tape
+with exactly its fallback rows removed:
+
+| tape | shipped bars | front-only bars | dropped |
+|---|---|---|---|
+| `_day` | 1 161 712 | 1 161 711 | 1 |
+| `_night` | 1 890 238 | 1 879 796 | 10 442 |
+| combined | 3 051 958 | 3 041 437 | 10 521 |
+| `_fullday` | 2 420 648 | 2 411 550 | 9 098 |
+
+The last-trading-day counts are identical to the shipped build (DAY 0 short, NIGHT
+median 834, short 1 627). The reconciliation gains **78 minutes in day+night only**
+(15:02–15:29 on 37 roll dates): the combined tape has rolled at 12:45 and the new
+month did not print, while the night tape is still on the old month, which did.
+
 ## What it deliberately drops
 
 The intermediate's **1 416 out-of-session bars** — the 13:45 closing-auction print

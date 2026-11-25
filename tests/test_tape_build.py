@@ -68,6 +68,31 @@ def test_a_minute_the_front_month_missed_is_filled_from_an_earlier_month():
     assert list(tape["contract"]) == ["202608", "202609"]
 
 
+def test_front_only_drops_a_minute_the_front_month_missed():
+    """`--front-only`: no earlier-month fallback, so the minute has no bar, as on
+    live's tick path after the roll."""
+    bars = _bars([
+        (datetime(2026, 8, 18, 15, 31), "202608", 24000.0, 5.0),
+        (datetime(2026, 8, 18, 15, 32), "202608", 24001.0, 5.0),
+        (datetime(2026, 8, 18, 15, 32), "202609", 24100.0, 50.0),
+    ])
+    tape = front_month_tape(bars, session_labels(bars["datetime"]),
+                            SessionPolicy.night(), fill_from_earlier=False)
+    assert list(tape["datetime"]) == [pd.Timestamp(2026, 8, 18, 15, 32)]
+    assert list(tape["contract"]) == ["202609"]
+
+
+def test_front_only_keeps_the_expiring_month_before_the_roll():
+    """Before the roll the expiring month *is* the front month, so it stays."""
+    bars = _bars([
+        (datetime(2026, 8, 18, 15, 29), "202608", 24000.0, 5.0),
+        (datetime(2026, 8, 18, 15, 29), "202609", 24100.0, 50.0),
+    ])
+    tape = front_month_tape(bars, session_labels(bars["datetime"]),
+                            SessionPolicy.night(), fill_from_earlier=False)
+    assert list(tape["contract"]) == ["202608"]
+
+
 def test_a_minute_the_front_month_missed_is_dropped_when_only_a_later_month_printed():
     """`fetch_bars_continuous` never reaches the far month, so neither does this.
 
