@@ -167,6 +167,14 @@ def load_or_compute(forecaster: Any, ticks: pd.DataFrame, cache_dir: Path, *,
     ``run.precompute_forecasts`` returns, ready for
     ``run_backtest(forecasts_cache=...)``.
     """
+    # Tech: refuse a forecaster with no single horizon before touching the cache.
+    # Why:  every cached row is decoded with `forecast_horizon_bars`; a hybrid
+    #       with per-half horizons (horizon_bars None, 2026-11-26) has none, and
+    #       decoding with None would stamp every forecast with the wrong horizon.
+    if getattr(forecaster, "forecast_horizon_bars", None) is None:
+        raise ValueError("forecast cache needs one forecast_horizon_bars; this forecaster "
+                         "has none (a hybrid with per-half horizons) - run without "
+                         "--forecast-cache")
     # Tech: rebuild the in-session stream exactly as `precompute_forecasts` does
     #       and derive this run's boundaries from it.
     # Why:  bar_idx counts in-session bars only; keying on raw rows would hand

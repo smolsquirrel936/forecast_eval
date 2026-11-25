@@ -6,15 +6,17 @@ forecast request to the half whose session the boundary bar is in. Both halves
 read the same continuous DAY+NIGHT history (``autoresearch_trading_plan_hybrid_split07.md``
 decision 7); they may differ in checkpoint and context length.
 
-Stride and horizon are **shared**: the engine schedules forecasts from one
-``forecast_stride_bars``, and ``forecast_cache.py`` decodes every cached
-forecast with one ``forecast_horizon_bars``. A per-half value of either needs a
-change here, which the plan leaves to a later, human-approved step (its open items).
+Stride is **shared**: the engine schedules forecasts from one
+``forecast_stride_bars``. Horizon is shared too, unless ``horizon_bars`` is None
+(2026-11-26, ``autoresearch_trading_plan_hybrid_ridge.md`` Step 0c): then each
+half keeps its own and ``forecast_horizon_bars`` is None. ``forecast_cache.py``
+decodes every cached forecast with one horizon, so it refuses that forecaster;
+each Forecast still carries its own half's ``horizon_bars``.
 
 This file and the two halves' ``forecaster.py`` are what ``results_hybrid.tsv``'s
 ``forecaster_sha`` hashes (``strategy/wiring.py:forecaster_sha``).
 """
-from typing import Any, Dict, List, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Union
 
 import pandas as pd
 
@@ -44,10 +46,16 @@ class RoutedForecaster(Forecaster):
     #       GPU batches exactly (plan, Step 0 gate 2). The comparison includes the
     #       class and every config attribute, so an edit to either half's
     #       construction site (or a copied class body) ends the sharing.
+    # Tech: with a shared int horizon, refuse a half whose horizon differs; with
+    #       horizon_bars None, accept each half's own.
+    # Why:  the cache decodes forecasts with one horizon, so a shared value is
+    #       checked. None is the per-half mode (ridge hybrid, Step 0c), where each
+    #       half's horizon is the target its weights were fitted for; the cache
+    #       refuses such a forecaster instead (forecast_cache.load_or_compute).
     def __init__(self, day: Any, night: Any, *, warmup_bars: int,
-                 stride_bars: int, horizon_bars: int):
+                 stride_bars: int, horizon_bars: Optional[int]):
         for half, fc in (("day", day), ("night", night)):
-            if fc.forecast_horizon_bars != horizon_bars:
+            if horizon_bars is not None and fc.forecast_horizon_bars != horizon_bars:
                 raise ValueError(f"{half} half's horizon {fc.forecast_horizon_bars} "
                                  f"!= the shared horizon_bars {horizon_bars}")
         self.shared = _config(day) == _config(night)
@@ -113,7 +121,7 @@ class RoutedForecaster(Forecaster):
 
 
 def make_forecaster(*, day: Any, night: Any, warmup_bars: int,
-                    stride_bars: int, horizon_bars: int) -> RoutedForecaster:
+                    stride_bars: int, horizon_bars: Optional[int]) -> RoutedForecaster:
     # Tech: wrap the two halves' forecasters in the router.
     # Why:  kept as this file's construction site, like every package's
     #       `make_forecaster`, so the forecaster-stream sha covers the routing too.

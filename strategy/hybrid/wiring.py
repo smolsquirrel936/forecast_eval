@@ -30,7 +30,8 @@ both are ``toto2`` here, so this package is the adopted config unchanged.
 
 **The twelve CLI knobs.** ``real_data.py`` resolves twelve unprefixed knobs for
 every package. Four mean the same here as anywhere: ``stride_bars`` and
-``horizon_bars`` (shared by both halves — see ``forecaster.py``),
+``horizon_bars`` (shared by both halves — see ``forecaster.py``; since
+2026-11-26 ``horizon_bars`` None lets each half keep its own),
 ``max_position`` (one position, both traders) and ``forced_close``.
 ``context_length`` is the history window the run loop materialises, so it must
 equal the larger half's context. The other seven have no single meaning in a
@@ -64,7 +65,7 @@ from .router import RoutedEmitter, RoutedExitRule, RoutedTrader, SessionTrail
 PARAMS: Dict[str, Any] = {
     # shared
     "context_length": 3008,         # history window: max of the halves' contexts
-    "horizon_bars": 30,
+    "horizon_bars": 30,             # None: each half keeps its own (no --forecast-cache)
     "stride_bars": 30,
     "max_position": 1,
     "forced_close": False,
@@ -87,6 +88,12 @@ PARAMS: Dict[str, Any] = {
     "night_tp_arm_pct": 0.12,
     "night_tp_giveback_frac": None,
     "night_tp_trail_pct": 0.02,
+    # which forecasts each half's emitter sees (router.RoutedEmitter, 2026-11-26):
+    # 'all' = every forecast, so its trend filter follows the continuous stream;
+    # 'own' = only its own session's, for halves that forecast from different
+    # series (autoresearch_trading_plan_hybrid_ridge.md decision 3).
+    "day_emitter_feed": "all",
+    "night_emitter_feed": "all",
     # unprefixed CLI knobs with no meaning here — must stay None
     "checkpoint": None,
     "buy_threshold": None,
@@ -246,6 +253,8 @@ def make_strategy(
             min_prob=p["night_min_prob"],
             full_confidence_prob=p["night_full_confidence_prob"],
         ),
+        day_feed=p["day_emitter_feed"],
+        night_feed=p["night_emitter_feed"],
     )
 
     # Tech: a factory over Execution that builds both traders on that one
