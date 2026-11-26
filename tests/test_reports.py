@@ -518,6 +518,21 @@ def test_generate_report_defaults_point_value_for_older_bundles(tmp_path):
 
 
 @pytest.mark.skipif(not _HAS_PLOTLY, reason="plotly not installed")
+def test_generate_report_inlines_plotly_js_once(tmp_path):
+    """report.html carries plotly.js itself (user decision 2026-11-26), so it
+    opens offline without waiting on cdn.plot.ly; only the first figure embeds
+    it, so the library appears exactly once."""
+    from plotly.offline import get_plotlyjs
+    d = tmp_path / "run"
+    _write_bundle(d)
+    html = generate_report(d)["html"].read_text(encoding="utf-8")
+    # (Not `"cdn.plot.ly" not in html`: plotly.js itself carries that string as a
+    # config default. No external <script src> is the real "no fetch" check.)
+    assert "<script src=" not in html
+    assert html.count(get_plotlyjs()[:200]) == 1
+
+
+@pytest.mark.skipif(not _HAS_PLOTLY, reason="plotly not installed")
 def test_generate_report_pins_annual_column_widths(tmp_path):
     """The annual table's columns are pinned per user spec — 15ch each, 20ch
     for net_pnl_currency (its widest realistic value '+ 16,427,166.000' is

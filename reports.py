@@ -1090,8 +1090,11 @@ def generate_report(
         # Tech: when plotly is present, build the three interactive figures and stitch
         #       their HTML fragments into one self-contained report.html.
         # Why:  bundling all three in one file makes the report easy to share/open;
-        #       include_plotlyjs='cdn' only on the first figure embeds the library
+        #       include_plotlyjs=True only on the first figure inlines plotly.js
         #       once (then False) so the file isn't bloated with three copies of it.
+        #       Inline, not 'cdn': the page then opens offline without waiting on
+        #       cdn.plot.ly, and survives a run folder's move to output_backup/
+        #       (user decision 2026-11-26; ~4.5 MB per report).
         html_path = run_dir / "report.html"
         figs = [
             plot_equity_drawdown_plotly(trades, ticks=ticks, fee_rate=fee_rate,
@@ -1154,7 +1157,7 @@ def generate_report(
         ]
         for i, fig in enumerate(figs):
             html_parts.append(
-                f"<div class='fig'>{fig.to_html(full_html=False, include_plotlyjs=('cdn' if i == 0 else False))}</div>"
+                f"<div class='fig'>{fig.to_html(full_html=False, include_plotlyjs=(i == 0))}</div>"
             )
         html_parts.append("</body></html>")
         html_path.write_text("\n".join(html_parts), encoding="utf-8")
