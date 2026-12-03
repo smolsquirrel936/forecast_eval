@@ -1,5 +1,10 @@
 """Threshold signal emitter (SPEC §5 config example).
 
+HYBRID-RIDGE COPY (2026-11-26, autoresearch_trading_plan_hybrid_ridge.md Step 0c):
+simtrade_0929:strategy/night/emitter.py (live NIGHT) verbatim, with only the
+relative-import depth changed. It is the DAY half's own; the other half
+has its own copy and never imports this one.
+
 Reads ``payload['predicted_return']`` from the Forecast and emits BUY/SELL/HOLD
 based on configured thresholds. When the forecast also carries a directional
 probability (``payload['prob_up']``, e.g. from Toto2's quantile fan) the emitter
@@ -20,11 +25,6 @@ PER-SESSION COPY (STRATEGY_SPLIT_PLAN S1). Verbatim copy of
 ``tests/test_strategy_isolation.py`` pins it), with only the relative-import depth
 changed. It is this package's to edit; the shared original is frozen and
 hash-guarded by ``tests/test_strategy_isolation.py``. Diverge freely here.
-
-HYBRID DAY-HALF COPY. Copied from ``main:strategy/day/emitter.py`` (the
-DAYNIGHT_TOTO2_RESET_PLAN reset, ``20767bb``) with only the relative-import
-depth changed. It is the DAY half's to edit in its own iterations of
-``autoresearch_trading_plan_hybrid_split07.md``; the other half must never import it.
 """
 from collections import deque
 from typing import Literal, Optional, Tuple
@@ -44,7 +44,7 @@ class ThresholdEmitter(SignalEmitter):
         min_prob: Optional[float] = None,
         full_confidence_prob: float = 0.9,
         short_window: int = 3,
-        min_trend_ticks: float = 3.0,
+        min_trend_ticks: float = 10.0,
         path_momentum: bool = True,
         trend_filter: bool = True,
     ):

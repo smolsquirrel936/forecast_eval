@@ -4,6 +4,13 @@
 **Pipeline:** builds the `TimestralForecaster` (or `Toto2Forecaster`) that [RoutedForecaster](../forecaster.md) uses for DAY-session boundaries.
 **Depends on:** [strategy/hybrid/timestral.py](../timestral.md), [forecaster/toto2.py](../../../forecaster/toto2.md)   **Used by:** [strategy/hybrid/wiring.py](../wiring.md)
 
+**Ridge hybrid (2026-11-26, branch `autoresearch_hybrid_ridge_1126`).** The default is
+`ridge`: `SessionRidgeForecaster`, this half's copy of live night's [ridge](ridge.md)
+over **DAY bars only**, with the frozen weights `ridge_day_h300.json` (fitted on DAY bars of the day front tape to 2024-03-22 09:59, target 300 bars). `checkpoint`
+names the weights file; `session_mask` filters the series and is pinned to
+`environment.classify_session` by `tests/test_hybrid_ridge_halves.py`. The batch path
+equals `forecast()`. `timestral` and `toto2` still build.
+
 ## Responsibility
 `make_forecaster(...)` builds the DAY half's forecaster from the
 `day_forecaster` / `day_checkpoint` / `day_context_length` knobs and the shared

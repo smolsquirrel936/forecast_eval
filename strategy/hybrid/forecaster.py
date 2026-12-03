@@ -53,7 +53,13 @@ class RoutedForecaster(Forecaster):
     #       half's horizon is the target its weights were fitted for; the cache
     #       refuses such a forecaster instead (forecast_cache.load_or_compute).
     def __init__(self, day: Any, night: Any, *, warmup_bars: int,
-                 stride_bars: int, horizon_bars: Optional[int]):
+                 stride_bars: int, horizon_bars: Optional[int], daily_closes: Any = None):
+        # Tech: an optional DailyCloses that every history handed to this router
+        #       extends before the forecast is made.
+        # Why:  the history is the only place a package sees the run's bars, in
+        #       live as in the backtest; the gates read the closes on the same
+        #       bar, right after the forecast. The closes never enter a forecast.
+        self.daily_closes = daily_closes
         for half, fc in (("day", day), ("night", night)):
             if horizon_bars is not None and fc.forecast_horizon_bars != horizon_bars:
                 raise ValueError(f"{half} half's horizon {fc.forecast_horizon_bars} "
@@ -87,6 +93,8 @@ class RoutedForecaster(Forecaster):
         # Tech: forecast with the half of the last history row's session.
         # Why:  the last row is the boundary bar t — the bar the forecast is
         #       stamped at and the one whose session trades on it.
+        if self.daily_closes is not None:
+            self.daily_closes.extend(history_df["timestamp"], history_df["price"])
         return self._ready(session_of(history_df["timestamp"].iloc[-1])).forecast(history_df)
 
     def forecast_series_batch(
@@ -105,6 +113,8 @@ class RoutedForecaster(Forecaster):
         #       zip the result back onto `boundaries`, so order is the contract.
         #       The shared path is deliberately the same single call a plain
         #       Toto2 run makes, so its batches — and last bits — are the same.
+        if self.daily_closes is not None:
+            self.daily_closes.extend(timestamps, prices)
         if self.shared:
             return self.halves["DAY"].forecast_series_batch(
                 timestamps, prices, boundaries, batch_size=batch_size, progress=progress)
@@ -121,9 +131,11 @@ class RoutedForecaster(Forecaster):
 
 
 def make_forecaster(*, day: Any, night: Any, warmup_bars: int,
-                    stride_bars: int, horizon_bars: Optional[int]) -> RoutedForecaster:
+                    stride_bars: int, horizon_bars: Optional[int],
+                    daily_closes: Any = None) -> RoutedForecaster:
     # Tech: wrap the two halves' forecasters in the router.
     # Why:  kept as this file's construction site, like every package's
     #       `make_forecaster`, so the forecaster-stream sha covers the routing too.
     return RoutedForecaster(day, night, warmup_bars=warmup_bars,
-                            stride_bars=stride_bars, horizon_bars=horizon_bars)
+                            stride_bars=stride_bars, horizon_bars=horizon_bars,
+                            daily_closes=daily_closes)

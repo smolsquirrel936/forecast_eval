@@ -13,7 +13,7 @@ places orders on.** `live/config.py` holds only the provenance record.
 
 | | |
 |---|---|
-| Forecaster | Toto2-1B (`Datadog/Toto-2.0-1B`), context 3008 bars, horizon 30 bars — except night (price ridge, since 11-09) and fullday (Timestral-209M, since 11-19) |
+| Forecaster | Toto2-1B (`Datadog/Toto-2.0-1B`), context 3008 bars, horizon 30 bars — except night (price ridge, since 11-09), fullday (Timestral-209M, since 11-19) and hybrid (two price ridges, since 12-03) |
 | Emitter | `ThresholdEmitter`, trend filter + path momentum on, `full_confidence_prob` 0.9 (hybrid: one per half, behind a router) |
 | Trader | limit orders at `aggression_ticks` 0, `max_position` 1, no-flip, no pyramiding |
 | Exit rule | `EntryPercentStop` (`exits/pct_stop.py`) at each package's `stop_pct` — closes when the price moves `entry_price × stop_pct` against the position, checked every tick, filled at the next print. Otherwise positions close only on an opposite signal. Hybrid routes one per half (`RoutedExitRule`) |
@@ -261,57 +261,52 @@ places orders on.** `live/config.py` holds only the provenance record.
 - **Live source record:** `PINNED_FULLDAY` stays `None`/`None`; its note and
   `wiring.py` docstring now name this commit instead of "UNTUNED, DAY's band".
 
-## Hybrid — `hybrid_split_iter22` (since 2026-10-27; not yet started)
+## Hybrid — `hybrid_ddsltp_d2_none__n4_tr7` (since 2026-12-03; not yet started)
 
 The DAY half trades the DAY session and the NIGHT half the NIGHT session, one
 position between them; a lot carries across the session change and the incoming
-half manages it (`strategy/hybrid/router.py`).
+half manages it (`strategy/hybrid/router.py`). It replaced the Toto2 hybrid
+(`hybrid_split_iter22` with its later stops, trail and night opens).
 
 | Knob | Day half | Night half |
 |---|---|---|
-| band | buy +0.0005 / sell −0.0005 | buy +0.0007 / sell −0.0007 |
-| `min_prob` | 0.60 | 0.50 |
-| opens | **none 09:30–12:59** (`day_open_block_start` 9.5 / `_end` 13) | **yes** (`night_allow_open` True, since 2026-11-16; closes only before) |
-| `stop_pct` | **0.05** (since 2026-11-01) | **0.06** (since 2026-11-01) |
-| take-profit trail (`*_tp_arm_pct` / `*_tp_trail_pct`) | **arm 0.10 / trail 0.03** (since 2026-11-12) | **arm 0.12 / trail 0.02** (since 2026-11-12) |
-| shared | stride 30, Toto2-1B (one copy, both halves), context 3008 | |
+| forecaster | price ridge on day bars, target 300 (`ridge_day_h300.json`, fitted to 2024-03-22) | price ridge on night bars, target 1140 (`ridge_h1140_front.json`, fitted to 2024-01-18) |
+| band | ±0.0002 | ±0.0006 |
+| no new short in | Bullish, Warning | Bullish, Warning |
+| no new long in | Bearish, Distribution | Warning, Bearish, Distribution, or while the day close is below its 10-day SMA |
+| phase averages (day close) | SMA 75 / 200 | SMA 75 / 150 |
+| stop (on that session's bars) | **2 %** | **4 %** |
+| take-profit trail | none | arm 7 %, give back 4 % tapering to 3.2 % over the next 10 % |
+| shared | stride 15, context 15 000 full-day bars, CPU only; no opens for 40 days after the closed trades lose 15 % from their peak | |
 
-- **Source:** `autoresearch_split_0.7_hybrid` @ `9c0741f` (`iter22`), placed on
-  this branch as `58eb8b5` / `5382486` (no merge of the loop branch). Plan and
-  results: `../../autoresearch_trading_plan_hybrid_split07.md`,
-  `results_hybrid.tsv`.
-- **Score:** Calmar **12.8738**, 86 trades, on the **train 70 %**. Held-out
-  approximate Calmar **6.9773** against the baseline's 5.7634 and the day half
-  alone's 0.371, read once after the search ended.
-- **Stops (2026-11-01):** day 0.05 / night 0.06 from `HYBRID_PCTSTOP_REPORT.md`
-  (`autoresearch_hybrid_pctstop_1101`), a user decision against the report's
-  None/None. With them: train Calmar 12.2446, MDD −1157 (was −1129); held-out
-  6.92, MDD −2342 unchanged. The night stop never fired with the day stop on;
-  it caps a carried lot overnight, where only the night rule is checked.
-- **Take-profit trail (2026-11-12):** per session, over one best price since
-  entry (`router.SessionTrail`): on a day print, once the lot is +10 % in
-  favour, exit 3 % off the best price; on a night print, +12 % and 2 %. From
-  `HYBRID_TPTRAIL_POSTMORTEM.md` (`autoresearch_hybrid_tptrail_1111`, report in
-  `outputs/hybrid_tptrail_1111/`), a user decision. The only one of 288
-  day × night cells that beats the stops-only config on held-out in all six
-  forecast schedules (mean +1239 pts, worst +115). Train is neutral: Calmar
-  11.9828 (was 12.2446), 88 trades, MDD −1157 unchanged; held-out net +20 333
-  (was +16 429), MDD −2342 unchanged. Thin: 5 take-profits in 8.8 years, none
-  since 2026-08-21 (no lot reached +1.98 %). Not adoptable: a `--resume` into a
-  held lot needs `best_price`.
-- **Night opens (2026-11-16):** `night_allow_open` True, a user decision from
-  `HYBRID_NIGHTOPEN_TEST.md` (`autoresearch_hybrid_nightopen_1116`, report in
-  `outputs/hybrid_nightopen_1116/`). Re-tested over six forecast schedules, 70/30,
-  stops and trails unchanged: median test net 3 656 → 11 460 (up on 5/6, night
-  longs in the 2024–26 rally), train Calmar 3.09 → 2.19 (down on 4/6), drawdown
-  deeper, worse since 2026-08-21 on 6/6. A follow-up search for exits to go with
-  it (`HYBRID_NIGHTEXIT_STUDY.md`) found none that hold on test, so the exits stay.
-  `--param night_allow_open=false` restores the closes-only half.
-- **Live:** slug `hybrid` (its own ledger, bar cache and wire; never fullday's
-  `day_night`). Registered by `4b82111` and the five commits before it on
-  `main` (`autoresearch_trading_plan_hybrid_split07.md`, "Going live").
-- **Live source record:** `PINNED_HYBRID` stays `None`/`None`; its note names
-  iter22 (`fc27688`), the stops and the take-profit trail (2026-11-12).
+- **Source:** `autoresearch_hybrid_ddsltp_1203` @ `bc9301f` (local branch), placed without merging it. Plans and
+  results: `../../autoresearch_trading_plan_hybrid_{ridge,sltp,dd,ddsltp}.md`.
+- **Score** (medians of 15 forecast schedules, percent of entry price, 1 lot, open
+  losses included): Train 2018-01 .. 2025-08 net 110.6 %, drawdown −19.0 % (worst
+  −23.0 %), Calmar 5.90, 273 trades; 2025-09 .. 2026-11 net 64.0 %, drawdown −18.1 %
+  (worst −20.6 %), Calmar 3.46. The second window was read several times, so it is not a
+  clean test; the bars after 2026-11-30 are.
+- **User decision against the rule:** the loop's rule asked for a smaller Train drawdown on 10 of 15 schedules;
+  this row has 9. The row that passed is day stop 3 %.
+- **Parity (2026-12-03):** a bare `--strategy hybrid` run gives byte-identical fills to the research row on
+  15/15 schedules, and the live runtime fed tape bars gives the backtest's fills through
+  eight restarts into held lots (`outputs/hybrid_ddsltp_1203/live_parity.py`).
+- **Daily closes.** The gates need up to 200 days of day closes. `night_half/daily_close_day.csv`
+  holds the past (through 2026-11-30) and the running process adds each day's close from its own bars. **Refresh the file before a
+  restart** (from `night/`; a live bar cache reaches back about 26 trading days, an RPT
+  tape further):
+
+  ```powershell
+  uv run --no-sync python -m forecast_eval.strategy.hybrid.night_half.phase outputs/bars_cache_hybrid.csv
+  ```
+
+  A start whose bars no longer reach back to the file's last day refuses and prints this command.
+- **Restart into a held lot** needs the night trail's `best_price`: `exit_state_hybrid.json`, written
+  while live, or `--exit-state best_price=<value>`.
+- **Live gap:** the loss pause is held in memory only (user decision). A restart forgets the running loss and any pause. In the
+  backtest it fired 0–2 times per schedule, in 2020 and 2022.
+- **Live:** slug `hybrid` (its own ledger, bar cache and wire; never fullday's `day_night`). `PINNED_HYBRID` stays
+  `None`/`None`; its note names this row.
 
 ## Cautions
 
@@ -319,7 +314,7 @@ half manages it (`strategy/hybrid/router.py`).
    figures; night's is whole-window. Different windows, different tapes.
 2. **Day's and fullday's held-out 30 % has never been scored**
    (TRAIN_TEST_SPLIT_PLAN §4.4). This simtrade is their first out-of-sample
-   exposure. Hybrid's was read once, after its search ended (6.9773).
+   exposure. Hybrid's later window (2025-09 on) was read several times.
 3. **Night was tuned and scored on the same bars** — every bar the Calmar covers
    was seen by the search that chose the settings. Five keeps out of thirty
    tries is how overfitting looks, and nothing here rules it out.
@@ -430,20 +425,13 @@ half manages it (`strategy/hybrid/router.py`).
     (500 boundaries); priming replays up to 900. `outputs/` already holds
     fullday's bar cache back to 09-15, which covers it. If fullday ever stops
     with `emitter priming incomplete`, re-run it with `--warmup-days 15`.
-19. **Hybrid has never run live.** Everything it depends on is tested offline
-    (`autoresearch_trading_plan_hybrid_split07.md`, "Going live"), not on a
-    session.
-    - **Credential:** `config/secrets.toml` needs a `[hybrid]` section; it may
-      reuse another section's keys.
-    - **Warm-up:** each half's trend filter must prime on its own (3 samples).
-      The night half's band is 0.0007, so it primes more slowly; if hybrid
-      stops with `emitter priming incomplete`, raise `--warmup-days`.
-    - **The 12:45 roll** re-opens through the day half's open block (`rolling()`,
-      `5fd2d3d`); it has never rolled live.
-    - **`--resume`** adopts into both halves; with no exit rule, nothing blocks
-      a restart into a held lot.
-    - **VRAM:** four Toto2 copies are about 17–21 GiB of the 32 GiB card; check
-      `nvidia-smi` after its first start.
+19. **Hybrid's new strategy has never run live.** Everything it depends on is tested offline, not on a session.
+    - **Credential:** `config/secrets.toml` has its `[hybrid]` section.
+    - **Warm-up:** 15 000 full-day bars (about 13 trading days) before the first forecast. If the fetch
+      cannot reach that far, copy `outputs/bars_cache_day_night.csv` to `bars_cache_hybrid.csv`
+      or pass a larger `--warmup-days`. Each half's trend filter must also prime (3 samples).
+    - **Daily closes:** refresh the file before a restart (its section above).
+    - **Overlap with night:** both trade night bars with a similar ridge, so they can hold the same side at once.
 20. **Fullday needs the `timestral` package**, which is not on PyPI. It is
     installed in the host's `.venv` since 2026-11-19 from GitHub at the VM's
     commit: `uv pip install "timestral @

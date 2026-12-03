@@ -97,7 +97,9 @@ def test_own_feed_keeps_the_trend_filter_on_its_own_prices():
     band-crossing day forecast at a far higher price makes an 'all' night half
     veto a SELL that an 'own' night half, seeing only night prices, takes."""
     def build(feed):
-        return wiring.make_strategy(warmup_bars=0, night_emitter_feed=feed)["emitter"]
+        # day band out of reach: the day forecast below only feeds the filter
+        return wiring.make_strategy(warmup_bars=0, night_emitter_feed=feed,
+                                    day_buy_threshold=10, day_sell_threshold=-10)["emitter"]
 
     def night(ts, px):
         return Forecast(ts, 30, {"predicted_return": -0.002, "prob_up": 0.1, "last_price": px})
@@ -106,14 +108,16 @@ def test_own_feed_keeps_the_trend_filter_on_its_own_prices():
     out = {}
     for feed in ("all", "own"):
         em = build(feed)
-        for ts, px in zip(stamps, (110.0, 108.0, 106.0)):
+        for ts, px in zip(stamps, (140.0, 120.0, 100.0)):
             em.emit_signal(night(ts, px))
         em.emit_signal(night(datetime(2024, 3, 5, 9, 0), 200.0))   # a DAY-session forecast
-        out[feed] = em.emit_signal(night(datetime(2024, 3, 5, 20, 0), 104.0)).direction
+        out[feed] = em.emit_signal(night(datetime(2024, 3, 5, 20, 0), 80.0)).direction
     assert out == {"all": "HOLD", "own": "SELL"}
 
 
-def test_the_package_defaults_are_the_old_behaviour():
+def test_the_ridge_branch_feeds_each_half_its_own_session():
+    # main's package defaults to "all" / a shared horizon; the ridge hybrid
+    # branch (2026-11-26) sets "own" / None (plan decisions 3 and 5).
     em = wiring.make_strategy(warmup_bars=0)["emitter"]
-    assert em.feeds == {"DAY": "all", "NIGHT": "all"}
-    assert wiring.PARAMS["horizon_bars"] is not None
+    assert em.feeds == {"DAY": "own", "NIGHT": "own"}
+    assert wiring.PARAMS["horizon_bars"] is None

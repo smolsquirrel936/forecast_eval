@@ -236,11 +236,44 @@ class RoutedExitRule(ExitRule):
     def __init__(self, day: Optional[ExitRule], night: Optional[ExitRule]):
         self.halves: Dict[str, Optional[ExitRule]] = {"DAY": day, "NIGHT": night}
         self.adoptable = all(r.adoptable for r in self.halves.values() if r is not None)
+        # Tech: restorable when exactly one half is stateful and its state is one
+        #       best price; that half's state is this rule's.
+        # Why:  a live restart into a held lot needs the trail's best price
+        #       (`live/exit_state.py`). Two trails would keep two best prices,
+        #       each over its own session's prints, and need a key each.
+        stateful = [r for r in (day, night) if r is not None and not r.adoptable]
+        self._stateful = (stateful[0] if len(stateful) == 1 and stateful[0].restorable
+                          and tuple(stateful[0].state_keys) == ("best_price",) else None)
+        self.restorable = self._stateful is not None
+        self.state_keys = ("best_price",) if self.restorable else ()
+        self._lot = self._seen = None       # the open lot's identity; the last one the stateful half saw
+
+    @staticmethod
+    def _key(position: PositionState) -> tuple:
+        return (position.entry_bar_idx, position.entry_price, position.side)
+
+    def export_state(self):
+        # Tech: the stateful half's state once it has seen this lot; before that
+        #       the entry price.
+        # Why:  a lot opened by day has shown the night trail no print yet, and
+        #       the trail still holds the previous lot's best price. Starting the
+        #       best price at the entry arms no earlier than starting it at the
+        #       first night print, because the arm lies beyond the entry.
+        if self._stateful is None or self._lot is None:
+            return None
+        return self._stateful.export_state() if self._seen == self._lot else {"best_price": self._lot[1]}
+
+    def restore_state(self, position: PositionState, state) -> None:
+        self._stateful.restore_state(position, state)
+        self._lot = self._seen = self._key(position)
 
     def should_exit(
         self, position: PositionState, market: MarketEvent, *, bar_idx: int
     ) -> bool:
         rule = self.halves[market.session]
+        self._lot = self._key(position)
+        if rule is self._stateful and rule is not None:
+            self._seen = self._lot
         return False if rule is None else rule.should_exit(position, market, bar_idx=bar_idx)
 
 

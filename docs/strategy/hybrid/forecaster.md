@@ -14,7 +14,7 @@ the original order.
 ## Public surface
 | Symbol | Kind | One-liner |
 |---|---|---|
-| `RoutedForecaster(day, night, *, warmup_bars, stride_bars, horizon_bars)` | class | the router; `shared` is True when the halves are configured identically |
+| `RoutedForecaster(day, night, *, warmup_bars, stride_bars, horizon_bars, daily_closes=None)` | class | the router; `shared` is True when the halves are configured identically; extends `daily_closes` ([night_half/phase.md](night_half/phase.md)) with every history it is given |
 | `make_forecaster(*, day, night, warmup_bars, stride_bars, horizon_bars)` | function | this file's construction site |
 
 ## Key points / gotchas

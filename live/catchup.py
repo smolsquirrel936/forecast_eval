@@ -43,13 +43,14 @@ from forecast_eval.live.ledger import (FillLedger, open_position,    # noqa: E40
 
 # Tech: the RPT tape each strategy package was evaluated on.
 # Why:  the replay must run on the same series the package's backtests used —
-#       fullday and hybrid both trade DAY+NIGHT and read the fullday tape.
+#       fullday and hybrid both trade DAY+NIGHT and read the fullday tape; hybrid
+#       the front-only one, which its 2026-12-03 search used.
 RPT_DIR = Path(r"\\DESKTOP-SQUIRRE\dataset\RPT")
 RPT_TAPES = {
     "day": "TXF_RPT_minute_day.csv",
     "night": "TXF_RPT_minute_night.csv",
     "fullday": "TXF_RPT_minute_fullday.csv",
-    "hybrid": "TXF_RPT_minute_fullday.csv",
+    "hybrid": "TXF_RPT_minute_fullday_front.csv",
 }
 
 CATCHUP_COLUMNS = ["timestamp", "side", "fill_price", "quantity", "fee",

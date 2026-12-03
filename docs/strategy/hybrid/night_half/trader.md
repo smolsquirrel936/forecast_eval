@@ -31,6 +31,7 @@ sizing, and the position mirror `ExitRule`s read.
   manage (and close) once the session changes.
 - It shares the run's one `Execution` with the day half, so its cancel-first
   `on_signal` cancels whatever order is resting, whichever half placed it.
+- **Re-copied 2026-12-02 (branch `autoresearch_hybrid_sltp_1202`)** from night iter22's package: adds `open_gate` (a callable; a new position opens only while it returns True, a roll re-open is never gated). The wiring passes the night emitter's `open_allowed` when `night_phase_source` is set.
 
 ## Related
 [strategy/hybrid/wiring.py](../wiring.md) · [strategy/hybrid/router.py](../router.md) · [strategy/night/ (the session package)](../../night/wiring.md)

@@ -459,31 +459,23 @@ PINNED_FULLDAY = LiveConfig(
 #       `main` the package is Step 0 (the reset day and night settings,
 #       `eaaad1d`), untuned; a live branch that adopts a loop result restates
 #       `source_note`, as it does for the others. On simtrade_0929 the note
-#       names iter22 plus the three later adoptions, the stops (11-01), the
-#       take-profit trail (11-12) and night opens (11-16).
+#       names the ridge hybrid with entry gates (2026-12-03), which replaced the
+#       Toto2 one.
 PINNED_HYBRID = LiveConfig(
     source_commit=None,
     source_calmar=None,
-    source_dataset=r"\\DESKTOP-SQUIRRE\dataset\RPT\TXF_RPT_minute_fullday.csv",
+    source_dataset=r"\\DESKTOP-SQUIRRE\dataset\RPT\TXF_RPT_minute_fullday_front.csv",
     source_note=(
-        "SIMTRADE_0929 since 2026-10-27: hybrid_split_iter22 "
-        "(autoresearch_split_0.7_hybrid, 9c0741f; code placed by 58eb8b5); "
-        "train-70% Calmar 12.8738, 86 trades; held-out approx Calmar 6.9773 "
-        "vs baseline 5.7634 (day solo 0.371). day half band 0.0005, min_prob "
-        "0.60, no opens 09:30-13:00; night half band 0.0007, closes only "
-        "(night_allow_open False); stride 30, Toto2-1B. results_hybrid.tsv. "
-        "Since 2026-11-01: stop_pct day 0.05 / night 0.06 "
-        "(HYBRID_PCTSTOP_REPORT, autoresearch_hybrid_pctstop_1101; train Calmar "
-        "12.2446). Since 2026-11-12: per-session take-profit trail day arm "
-        "0.10 / trail 0.03, night arm 0.12 / trail 0.02 "
-        "(HYBRID_TPTRAIL_POSTMORTEM, autoresearch_hybrid_tptrail_1111, iter219): "
-        "train Calmar 11.9828, 88 trades, MDD -1157; held-out net +20333 vs "
-        "+16429, MDD -2342 unchanged; 6/6 forecast schedules on held-out. "
-        "Since 2026-11-16: night half opens as well as closes "
-        "(night_allow_open True; HYBRID_NIGHTOPEN_TEST, "
-        "autoresearch_hybrid_nightopen_1116, user decision): six schedules, "
-        "70/30, median test net 3656 -> 11460 (up 5/6), train Calmar 3.09 -> "
-        "2.19 (down 4/6), worse since 2026-08-21 on 6/6"
+        "SIMTRADE_0929 since 2026-12-03: hybrid_ddsltp_d2_none__n4_tr7 "
+        "(autoresearch_hybrid_ddsltp_1203, bc9301f; user decision, the row "
+        "misses the loop's 10/15 drawdown guard by one schedule). Price ridges "
+        "per half (CPU), stride 15; day band 0.0002, night 0.0006; phase gates "
+        "on opens, no night longs below the 10-day SMA, 15 % / 40-day loss "
+        "pause; day stop 2 %, night stop 4 % + trail 7 %/4 % taper. Medians "
+        "of 15 schedules, percent of entry, open losses included: Train to "
+        "2025-08 net 110.6 %, DD -19.0 %, Calmar 5.90; 2025-09..2026-11 net "
+        "64.0 %, DD -18.1 %, Calmar 3.46. results_hybrid_ddsltp.tsv on that "
+        "branch. Replaced hybrid_split_iter22 (Toto2-1B)"
     ),
     policy=SessionPolicy.both(slug="hybrid"),
     package="hybrid",

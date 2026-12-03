@@ -54,14 +54,16 @@ TIMESTRAL = dict(context_length=2048, horizon_bars=5, stride_bars=5,
                  day_context_length=2048, night_context_length=2048)
 
 
-def test_simtrade_defaults_are_the_adopted_toto2_config():
-    assert (PARAMS["context_length"], PARAMS["horizon_bars"], PARAMS["stride_bars"]) == (3008, 30, 30)
+def test_ridge_branch_defaults_are_the_ridge_hybrid():
+    # autoresearch_hybrid_ridge_1126 (2026-11-26): both halves are ridges; the
+    # Timestral and Toto2 paths stay buildable through the overrides above.
+    assert (PARAMS["context_length"], PARAMS["horizon_bars"], PARAMS["stride_bars"]) == (15000, None, 15)
     for half in ("day", "night"):
-        assert PARAMS[f"{half}_forecaster"] == "toto2"
-        assert PARAMS[f"{half}_checkpoint"] == "Datadog/Toto-2.0-1B"
-        assert PARAMS[f"{half}_context_length"] == 3008
-    fc = make_strategy(warmup_bars=5000)["forecaster"]
-    assert isinstance(fc.halves["DAY"], Toto2Forecaster)
+        assert PARAMS[f"{half}_forecaster"] == "ridge"
+    fc = make_strategy(warmup_bars=15000)["forecaster"]
+    assert fc.forecast_horizon_bars is None
+    assert (fc.halves["DAY"].forecast_horizon_bars, fc.halves["NIGHT"].forecast_horizon_bars) == (300, 1140)
+    assert not isinstance(fc.halves["DAY"], Toto2Forecaster)
 
 
 def test_bare_make_strategy_shares_one_unloaded_timestral_instance():

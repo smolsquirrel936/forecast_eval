@@ -1,45 +1,48 @@
-"""HYBRID's strategy wiring — hybrid_split_iter22, percent stops, per-session take-profit trail.
+"""HYBRID's strategy wiring — the drawdown search's old-weights pick with a day stop (2026-12-03).
 
 **The DAY half trades the DAY session and the NIGHT half the NIGHT session**, and
 a lot may carry across a session change (``forced_close`` False), as in
 ``fullday``. Each half's knobs are prefixed ``day_`` / ``night_``.
 
-**The code is the reset packages'; the values are tuned.** Both halves are
-copied from ``main``'s reset day and night packages (DAYNIGHT_TOTO2_RESET_PLAN,
-``20767bb``), Toto2-1B at context 3008. ``hybrid_split_iter22`` (``9c0741f`` on
-``autoresearch_split_0.7_hybrid``, ``results_hybrid.tsv``; adopted here as
-``58eb8b5``) tuned them in one joint search
-(``autoresearch_trading_plan_hybrid_split07.md``): day ±0.0005 / ``min_prob`` 0.60,
-no openings 09:30–13:00; night ±0.0007 / 0.5, closing carried lots but never
-opening. Train Calmar 12.8738, held-out 6.9773.
+**Forecasts: one price ridge per half, on its own session's bars** (CPU, no model).
+Day: target 300 day bars, ``ridge_day_h300.json``, fitted to 2024-03-22. Night:
+target 1140 night bars, ``ridge_h1140_front.json``, fitted to 2024-01-18. Stride 15
+is shared; horizons are per half (``horizon_bars`` None), so a run passes no
+``--forecast-cache``. Each half's emitter sees only its own forecasts.
 
-**The stops were added after the search** (2026-11-01, HYBRID_PCTSTOP_REPORT.md on
-``autoresearch_hybrid_pctstop_1101``): day ``stop_pct`` 0.05, night 0.06, a user
-decision against that report's None/None — see ``PARAMS``. With them the package
-no longer reproduces the iter22 row: train Calmar 12.2446, held-out 6.92.
+**Opens are gated, closes never are.** Both halves: no new short in Bullish/Warning
+and no new long in Bearish/Distribution (Dukas phases of the day close; SMA 75/200 for
+day, 75/150 for night, and night opens no long in Warning either). Night: no new
+long while the last day close is below its 10-day SMA. Both: no opens for 40 days
+after the closed trades' percent equity falls 15 % from its peak (``gates.py``).
 
-**The take-profit trail was added after that** (2026-11-12, HYBRID_TPTRAIL_POSTMORTEM.md
-on ``autoresearch_hybrid_tptrail_1111``): per session, day arm 0.10 / trail 0.03,
-night arm 0.12 / trail 0.02, over one best price since entry — a user decision;
-see the block under ``PARAMS``. Train Calmar 11.9828, held-out net +20 333.
+**Exits go by the bar's session** (``RoutedExitRule``): day bars check a 2 % stop;
+night bars a 4 % stop and a trail that arms at +7 % and gives back 4 %, tapering to
+3.2 % over the next 10 % of gain, over the best NIGHT price.
 
-**Forecaster knob (from ``main``, 2026-11-26 merge).** ``day_forecaster`` /
-``night_forecaster`` pick ``toto2`` or ``timestral`` (``hybrid/timestral.py``);
-both are ``toto2`` here, so this package is the adopted config unchanged.
-``main``'s untuned package uses Timestral-209M at context 2048, horizon/stride 5.
+**Where it comes from.** Plans ``autoresearch_trading_plan_hybrid_{ridge,sltp,dd,ddsltp}.md``;
+row ``hybrid_ddsltp_d2_none__n4_tr7`` on branch ``autoresearch_hybrid_ddsltp_1203``
+(``bc9301f``). Placed here by user decision, although its Train drawdown beat the
+baseline's on 9 of 15 schedules and the rule asked for 10. It replaced the Toto2
+hybrid (``hybrid_split_iter22`` and its later stops, trail and night opens).
+
+**Live notes.** The gates' daily closes extend themselves from the run's bars
+(``phase.DailyCloses``); a start after more than about 13 trading days of downtime
+refuses until the file is refreshed. A restart into a held lot needs the night
+trail's ``best_price`` (``exit_state_hybrid.json`` or ``--exit-state``). **The loss
+pause is in memory only**: a restart forgets the running loss and any pause (user
+decision 2026-12-03).
 
 **The twelve CLI knobs.** ``real_data.py`` resolves twelve unprefixed knobs for
-every package. Four mean the same here as anywhere: ``stride_bars`` and
-``horizon_bars`` (shared by both halves — see ``forecaster.py``; since
-2026-11-26 ``horizon_bars`` None lets each half keep its own),
-``max_position`` (one position, both traders) and ``forced_close``.
-``context_length`` is the history window the run loop materialises, so it must
-equal the larger half's context. The other seven have no single meaning in a
-two-half package and must stay None; ``make_strategy`` refuses a value, so a
-typed ``--buy-threshold`` fails instead of being ignored.
+every package. Four mean the same here as anywhere: ``stride_bars``,
+``horizon_bars`` (None: each half keeps its own), ``max_position`` (one position,
+both traders) and ``forced_close``. ``context_length`` is the history window the
+run loop materialises, so it must equal the larger half's context. The other seven
+have no single meaning in a two-half package and must stay None; ``make_strategy``
+refuses a value, so a typed ``--buy-threshold`` fails instead of being ignored.
 
-Registered for live as ``PINNED_HYBRID`` (``live/config.py``, 2026-10-27), with
-its own file slug ``hybrid``; live builds from this same ``make_strategy``.
+Registered for live as ``PINNED_HYBRID`` (``live/config.py``), file slug ``hybrid``;
+live builds from this same ``make_strategy``.
 """
 from typing import Any, Dict, Optional
 
@@ -53,8 +56,12 @@ from .day_half.trader import Trader as DayTrader
 from .forecaster import make_forecaster
 from .night_half.emitter import ThresholdEmitter as NightThresholdEmitter
 from .night_half.forecaster import make_forecaster as make_night_forecaster
+from .gates import GatedRoutedTrader, HalfGate, LossPause
+from .night_half.phase import DailyCloses, PhaseClock
 from .night_half.trader import Trader as NightTrader
-from .router import RoutedEmitter, RoutedExitRule, RoutedTrader, SessionTrail
+from .opener import OpenerBook, OpenerRoutedExit, OpenerRoutedTrader
+from .router import RoutedEmitter, RoutedExitRule, RoutedTrader
+from .target import EntryPercentTarget
 
 # Tech: this package's default knobs — the twelve `real_data.py` resolves, then
 #       each half's own, prefixed.
@@ -64,36 +71,35 @@ from .router import RoutedEmitter, RoutedExitRule, RoutedTrader, SessionTrail
 #       so the committed package is what a results row scored.
 PARAMS: Dict[str, Any] = {
     # shared
-    "context_length": 3008,         # history window: max of the halves' contexts
-    "horizon_bars": 30,             # None: each half keeps its own (no --forecast-cache)
-    "stride_bars": 30,
+    "context_length": 15000,        # = day_context_length, the wider half
+    "horizon_bars": None,           # per half: night 1140 (night bars), day 300 (day bars)
+    "stride_bars": 15,              # live night's
     "max_position": 1,
     "forced_close": False,
-    # take-profit trail (exits/profit_trail.py) — one rule for the POSITION,
-    # not one per half: the lot carries across sessions, so the trail must see
-    # every print of it (a per-half trail would track only its own session's
-    # best price). Same meaning as in the single-session packages; all None
-    # is off: no rule is built.
+    # take-profit trail over the whole POSITION (every print, both sessions);
+    # off here. The halves' trails below are per session.
     "tp_arm_pct": None,
     "tp_giveback_frac": None,
     "tp_trail_pct": None,
-    # per-session take-profit trail (router.SessionTrail, autoresearch_hybrid_tptrail_1111):
-    # the same three knobs per session, over the same one best price since entry —
-    # only the arm and give-back that a print is tested against follow its session.
-    # A session left all None never fires the trail. Exclusive with the tp_* trail
-    # above; all None is off. Adopted 2026-11-12 — see the block below PARAMS.
-    "day_tp_arm_pct": 0.10,
-    "day_tp_giveback_frac": None,
-    "day_tp_trail_pct": 0.03,
-    "night_tp_arm_pct": 0.12,
-    "night_tp_giveback_frac": None,
-    "night_tp_trail_pct": 0.02,
-    # which forecasts each half's emitter sees (router.RoutedEmitter, 2026-11-26):
-    # 'all' = every forecast, so its trend filter follows the continuous stream;
-    # 'own' = only its own session's, for halves that forecast from different
-    # series (autoresearch_trading_plan_hybrid_ridge.md decision 3).
-    "day_emitter_feed": "all",
-    "night_emitter_feed": "all",
+    # position-wide SL/TP (autoresearch_trading_plan_hybrid_sltp.md, user decision
+    # 3: one SL/TP on every bar, day and night, whichever half opened the lot):
+    # the trail's taper (as exits/profit_trail.py), a percent stop from entry and
+    # a fixed profit target (target.EntryPercentTarget). All off here; each is
+    # refused together with a per-half rule of the same kind.
+    "tp_trail_min_pct": None,
+    "tp_trail_span": None,
+    "stop_pct": None,
+    "tp_target_pct": None,
+    # which half's SL/TP guards a lot (autoresearch_trading_plan_hybrid_grid.md,
+    # user decision 1): "session" = the bar's session's half (router.RoutedExitRule,
+    # as before); "opener" = the half that opened the lot, on every bar
+    # (opener.OpenerRoutedExit).
+    "exit_route": "session",
+    # which forecasts each half's emitter sees (router.RoutedEmitter): 'own' =
+    # only its own session's, because each half forecasts from its own session's
+    # bars (plan decision 3).
+    "day_emitter_feed": "own",
+    "night_emitter_feed": "own",
     # unprefixed CLI knobs with no meaning here — must stay None
     "checkpoint": None,
     "buy_threshold": None,
@@ -102,75 +108,74 @@ PARAMS: Dict[str, Any] = {
     "full_confidence_prob": None,
     "aggression_ticks": None,
     "max_aggression_ticks": None,
-    # DAY half (main:strategy/day at the reset)
-    "day_forecaster": "toto2",  # 'timestral' (hybrid/timestral.py) or 'toto2'
-    "day_checkpoint": "Datadog/Toto-2.0-1B",
-    "day_context_length": 3008,
-    "day_buy_threshold": 0.0005,
-    "day_sell_threshold": -0.0005,
-    "day_min_prob": 0.6,
+    # DAY half: a day-bar ridge (plan decisions 6 and 7)
+    "day_forecaster": "ridge",
+    "day_checkpoint": "ridge_day_h300.json",   # the weights file in day_half/
+    # Tech: 15 000 full-day bars of history.
+    # Why:  the most any DAY bar of the front-only full-day tape needs to hold
+    #       the ridge's 3 421 DAY bars is 14 308 (2025-04-09 08:45, after a long
+    #       holiday); 15 000 leaves a margin. It is also the loop's warmup floor.
+    "day_context_length": 15000,
+    # hybrid_dd (2026-12-03): 0.0001 -> 0.0002, stage 0 of the old-weights track.
+    "day_buy_threshold": 0.0002,
+    "day_sell_threshold": -0.0002,
+    "day_min_prob": 0.6,            # inert: the ridge's payload has no prob_up
     "day_full_confidence_prob": 0.9,
     "day_aggression_ticks": 0,
     "day_max_aggression_ticks": None,
-    # Adopted 2026-11-01 from HYBRID_PCTSTOP_REPORT.md (autoresearch_hybrid_pctstop_1101,
-    # cell day 0.05 / night 0.06): the tightest widths that do not wreck the
-    # held-out read — day 0.03 churns (test Calmar 1.34), night 0.05 fires a
-    # second loser (test 3.73 / MDD -3288). A user decision against the report's
-    # None/None: train Calmar 12.87 -> 12.24, MDD -1129 -> -1157; test 6.98 -> 6.92,
-    # MDD -2342 unchanged. With day at 0.05 the night stop never fired on either
-    # window (night 0.06-0.08 are byte-identical); it caps a carried lot overnight,
-    # when only the night rule is checked. --param day_stop_pct=none
-    # night_stop_pct=none restores the stop-less run.
-    "day_stop_pct": 0.05,
-    # hybrid_split_iter18: the day half stops opening positions in the midday
-    # lull (start inclusive / end exclusive) — those train entries lost -1267
-    # points over 30 while morning (08-10) entries made +8467. hybrid_split_iter20
-    # moved the start to 10: hour-10 entries average +23.6/entry vs ~92 for the
-    # remaining hours (weakest entry hour left). hybrid_split_iter22 moved the
-    # start to 9.5 (half-hour resolution, float hours): 9:00-9:29 entries made
-    # +5127 over 39 while 9:30-9:59 entries lost -989 over 29. Closes are never
-    # blocked; --param day_open_block_start=none day_open_block_end=none
-    # restores the copied behavior.
-    "day_open_block_start": 9.5,
-    "day_open_block_end": 13,
-    # NIGHT half (main:strategy/night at the reset)
-    "night_forecaster": "toto2",  # 'timestral' (hybrid/timestral.py) or 'toto2'
-    "night_checkpoint": "Datadog/Toto-2.0-1B",
-    "night_context_length": 3008,
-    "night_buy_threshold": 0.0007,
-    "night_sell_threshold": -0.0007,
-    "night_min_prob": 0.5,
+    # Tech: 2 % from entry, checked on day bars whichever half opened the lot.
+    # Why:  the day half had no exit of its own. Train drawdown is about level
+    #       (-19.0 vs -19.3 %, open losses included); after Train it is -18.1 vs
+    #       -26.0 % (autoresearch_trading_plan_hybrid_ddsltp.md).
+    "day_stop_pct": 0.02,
+    "day_tp_arm_pct": None,
+    "day_tp_giveback_frac": None,
+    "day_tp_trail_pct": None,
+    "day_tp_trail_min_pct": None,
+    "day_tp_trail_span": None,
+    "day_tp_target_pct": None,      # a fixed take-profit target for this half (target.py)
+    # NIGHT half: the night-bar ridge, live night's fit redone on the front tape
+    "night_forecaster": "ridge",
+    "night_checkpoint": "ridge_h1140_front.json",    # the weights file in night_half/
+    # Tech: 6 000 full-day bars. Why: the most any NIGHT bar needs to hold the
+    #       ridge's 3 421 NIGHT bars is 5 221 (2018-07-11 15:00).
+    "night_context_length": 6000,
+    "night_buy_threshold": 0.0006,
+    "night_sell_threshold": -0.0006,
+    "night_min_prob": 0.6,          # inert, as in live night
     "night_full_confidence_prob": 0.9,
     "night_aggression_ticks": 0,
     "night_max_aggression_ticks": None,
-    "night_stop_pct": 0.06,         # see day_stop_pct
-    # Tech: the night half opens from flat as well as closing (the copied trader
-    #       behavior), ADOPTED on simtrade_0929 2026-11-16 (user decision); stops
-    #       and take-profit trails stay as tuned above.
-    # Why:  hybrid_split_iter09 had set it False on one schedule, train only, at
-    #       iter08's settings (night entries -997.1). Re-tested over six forecast
-    #       schedules, 70/30 (HYBRID_NIGHTOPEN_TEST.md, branch
-    #       autoresearch_hybrid_nightopen_1116): Test net up on 5/6 (median 3656 ->
-    #       11460, night longs in the 2024-26 rally), but Train Calmar down on 4/6
-    #       (3.09 -> 2.19), drawdown deeper, and worse since 2026-08-21 on 6/6.
-    #       --param night_allow_open=false restores the closes-only half.
-    "night_allow_open": True,
+    "night_stop_pct": 0.04,         # checked on night bars (hybrid_ddsltp)
+    "night_tp_arm_pct": 0.07,
+    "night_tp_giveback_frac": None,
+    "night_tp_trail_pct": 0.04,
+    "night_tp_trail_min_pct": 0.032,
+    "night_tp_trail_span": 0.10,
+    "night_tp_target_pct": None,    # a fixed take-profit target for this half (target.py)
+    # market-phase gates on each half's OPENS (Dukas's six phases from a fast/slow
+    # moving average of the day close; hybrid_dd stages A and B): no new SHORT in a
+    # block_short phase, no new LONG in a block_long one.
+    "night_phase_source": "day",
+    "night_phase_fast": 75,
+    "night_phase_slow": 150,
+    "night_phase_ma": "sma",
+    "night_phase_block_short": "bullish,warning",
+    "night_phase_block_long": "warning,bearish,distribution",
+    "day_phase_source": "day",
+    "day_phase_fast": 75,
+    "day_phase_slow": 200,
+    "day_phase_ma": "sma",
+    "day_phase_block_short": "bullish,warning",
+    "day_phase_block_long": "bearish,distribution",
+    # a half's new LONGs are blocked while the last day close is below its N-day SMA
+    "day_fast_sma": None,
+    "night_fast_sma": 10,
+    # no opens for pause_days after the closed trades' percent equity falls
+    # pause_dd_pct from its peak; in memory only (module docstring)
+    "pause_dd_pct": 0.15,
+    "pause_days": 40,
 }
-
-# Tech: the per-session take-profit trail's tuned values — day arm 0.10 / trail
-#       0.03, night arm 0.12 / trail 0.02, ADOPTED on simtrade_0929 (2026-11-12,
-#       user decision); the position-level tp_* trail stays off.
-# Why:  autoresearch_hybrid_tptrail_1111 (HYBRID_TPTRAIL_POSTMORTEM.md; report in
-#       outputs/hybrid_tptrail_1111/). Of the 288 day x night cells (arm 8-15 % x
-#       trail 1-4 % or off, per session) it is the only one that beats the
-#       stops-only config on held-out 2024-01..2026-08 in all six forecast
-#       schedules (warmup 5000-5025; mean +1239 pts, worst +115); train is
-#       neutral (Calmar 11.98 vs 12.24 at warmup 5000, 3 wins / 2 losses over
-#       the schedules) and the drawdown is unchanged. Few events: 5 take-profits
-#       in 8.8 years. It is inert since 2026-08-21 (no lot reached +1.98 %). The
-#       rule is not adoptable: a --resume into a held lot needs best_price. An
-#       explicit --param day_tp_arm_pct=none day_tp_trail_pct=none
-#       night_tp_arm_pct=none night_tp_trail_pct=none turns it off.
 
 # Tech: the unprefixed knobs that must be None.
 # Why:  see the module docstring — each half has its own, so a value here could
@@ -179,8 +184,26 @@ INERT = ("checkpoint", "buy_threshold", "sell_threshold", "min_prob",
          "full_confidence_prob", "aggression_ticks", "max_aggression_ticks")
 
 
-def _stop(stop_pct: Optional[float]) -> Optional[ExitRule]:
-    return EntryPercentStop(stop_pct=stop_pct) if stop_pct is not None else None
+def _half_exit(p: Dict[str, Any], half: str) -> Optional[ExitRule]:
+    # Tech: one half's exit rule — its percent stop and its take-profit trail or
+    #       fixed target, composed through any_of; None when none is set.
+    # Why:  the same construction live night's make_strategy uses, so the night
+    #       half's rule is live night's rule. Routed by session, it sees only its
+    #       own session's prints, as live night does.
+    # Tech: refuse a half's target beside the same half's trail.
+    # Why:  one take-profit form per half, so a grid row says which one fired.
+    if p[f"{half}_tp_target_pct"] is not None and p[f"{half}_tp_arm_pct"] is not None:
+        raise ValueError(f"set {half}_tp_target_pct or the {half}_tp_* trail, not both")
+    return any_of([
+        EntryPercentStop(stop_pct=p[f"{half}_stop_pct"])
+        if p[f"{half}_stop_pct"] is not None else None,
+        profit_trail_from_knobs(p[f"{half}_tp_arm_pct"], p[f"{half}_tp_trail_pct"],
+                                p[f"{half}_tp_giveback_frac"],
+                                trail_min_pct=p[f"{half}_tp_trail_min_pct"],
+                                trail_span_pct=p[f"{half}_tp_trail_span"]),
+        EntryPercentTarget(p[f"{half}_tp_target_pct"])
+        if p[f"{half}_tp_target_pct"] is not None else None,
+    ])
 
 
 def make_strategy(
@@ -236,9 +259,61 @@ def make_strategy(
         )
         for half, build in (("day", make_day_forecaster), ("night", make_night_forecaster))
     }
+    # Tech: one DailyCloses shared by every gate and fed by the forecaster router,
+    #       built only when a gate reads the day close.
+    # Why:  live has to learn each day's close after the committed file ends, and
+    #       the gates must all see the same closes.
+    uses_day = ("day" in (p["day_phase_source"], p["night_phase_source"])
+                or p["day_fast_sma"] is not None or p["night_fast_sma"] is not None)
+    closes = DailyCloses("day") if uses_day else None
+
+    def clock(half: str) -> Optional[PhaseClock]:
+        source = p[f"{half}_phase_source"]
+        if source == "off":
+            return None
+        return PhaseClock(source, p[f"{half}_phase_fast"], p[f"{half}_phase_slow"],
+                          p[f"{half}_phase_ma"], closes=closes if source == "day" else None)
+
     forecaster = make_forecaster(
         day=halves_fc["day"], night=halves_fc["night"], warmup_bars=warmup_bars,
-        stride_bars=p["stride_bars"], horizon_bars=p["horizon_bars"],
+        stride_bars=p["stride_bars"], horizon_bars=p["horizon_bars"], daily_closes=closes,
+    )
+    # Tech: build the night half's PhaseClock when night_phase_source is
+    #       "day"/"night", and split the comma lists of blocked phases; "off" with
+    #       a non-empty list fails. Same construction as night iter22's wiring.
+    # Why:  a blocked-phase list with no clock would silently do nothing.
+    split = lambda s: tuple(x.strip() for x in str(s).split(",") if x.strip())
+    block_short = split(p["night_phase_block_short"])
+    block_long = split(p["night_phase_block_long"])
+    if p["night_phase_source"] == "off" and (block_short or block_long):
+        raise ValueError("night_phase_block_short/long are set but night_phase_source is 'off'")
+    phase_clock = clock("night")
+    # Tech: the drawdown search's gates: the DAY half's own phase lists and
+    #       clock, checked as the night half's are, and each half's fast SMA; a
+    #       half with nothing set has no gate.
+    # Why:  the night phase gate stays in its emitter, so recorded rows keep
+    #       their path; these sit in the router (gates.GatedRoutedTrader).
+    day_short, day_long = split(p["day_phase_block_short"]), split(p["day_phase_block_long"])
+    if p["day_phase_source"] == "off" and (day_short or day_long):
+        raise ValueError("day_phase_block_short/long are set but day_phase_source is 'off'")
+    day_clock = clock("day")
+    gates = {
+        "DAY": (HalfGate(day_clock, day_short, day_long, p["day_fast_sma"], closes)
+                if day_clock is not None or p["day_fast_sma"] is not None else None),
+        "NIGHT": (HalfGate(fast_sma=p["night_fast_sma"], closes=closes)
+                  if p["night_fast_sma"] is not None else None),
+    }
+    if (p["pause_dd_pct"] is None) != (p["pause_days"] is None):
+        raise ValueError("pause_dd_pct and pause_days are set together or not at all")
+    gated = any(g is not None for g in gates.values()) or p["pause_dd_pct"] is not None
+    night_emitter = NightThresholdEmitter(
+        buy_threshold=p["night_buy_threshold"],
+        sell_threshold=p["night_sell_threshold"],
+        min_prob=p["night_min_prob"],
+        full_confidence_prob=p["night_full_confidence_prob"],
+        phase_clock=phase_clock,
+        phase_block_short=block_short,
+        phase_block_long=block_long,
     )
     emitter = RoutedEmitter(
         day=DayThresholdEmitter(
@@ -247,30 +322,49 @@ def make_strategy(
             min_prob=p["day_min_prob"],
             full_confidence_prob=p["day_full_confidence_prob"],
         ),
-        night=NightThresholdEmitter(
-            buy_threshold=p["night_buy_threshold"],
-            sell_threshold=p["night_sell_threshold"],
-            min_prob=p["night_min_prob"],
-            full_confidence_prob=p["night_full_confidence_prob"],
-        ),
+        night=night_emitter,
         day_feed=p["day_emitter_feed"],
         night_feed=p["night_emitter_feed"],
     )
+
+    # Tech: with exit_route "opener", one OpenerBook shared by the trader (which
+    #       writes the opener) and the exit rule (which reads it); the book is
+    #       reset whenever a trader is built.
+    # Why:  the engine gives an exit rule only a PositionState; a fresh trader
+    #       means a fresh run, so a stale opener must not leak into it.
+    if p["exit_route"] not in ("session", "opener"):
+        raise ValueError(f"exit_route {p['exit_route']!r} is not 'session' or 'opener'")
+    book = OpenerBook() if p["exit_route"] == "opener" else None
+    # Tech: the gated trader always needs a book; with exit_route "session" it
+    #       gets one nobody reads.
+    # Why:  one gated class instead of one per exit route.
+    trader_book = book if book is not None else (OpenerBook() if gated else None)
 
     # Tech: a factory over Execution that builds both traders on that one
     #       Execution and routes between them.
     # Why:  `run_backtest` owns Execution; one Execution means one resting order,
     #       which is what a single account has.
     def make_trader(execution: Any) -> RoutedTrader:
-        return RoutedTrader(
+        if trader_book is not None:
+            trader_book.reset()
+        # Tech: a fresh LossPause per trader.
+        # Why:  it is stateful; a second run must not start inside the first's pause.
+        if gated:
+            cls = lambda day, night: GatedRoutedTrader(
+                day, night, book=trader_book, gates=gates,
+                pause=(LossPause(p["pause_dd_pct"], p["pause_days"])
+                       if p["pause_dd_pct"] is not None else None))
+        elif book is not None:
+            cls = lambda day, night: OpenerRoutedTrader(day, night, book=book)
+        else:
+            cls = RoutedTrader
+        return cls(
             day=DayTrader(
                 execution=execution,
                 tick_size=tick_size,
                 aggression_ticks=p["day_aggression_ticks"],
                 max_position=p["max_position"],
                 max_aggression_ticks=p["day_max_aggression_ticks"],
-                open_block_start=p["day_open_block_start"],
-                open_block_end=p["day_open_block_end"],
             ),
             night=NightTrader(
                 execution=execution,
@@ -278,40 +372,44 @@ def make_strategy(
                 aggression_ticks=p["night_aggression_ticks"],
                 max_position=p["max_position"],
                 max_aggression_ticks=p["night_max_aggression_ticks"],
-                allow_open=p["night_allow_open"],
+                # Tech: the night emitter's open gate, only when a phase clock is set.
+                # Why:  night iter22 hands its trader the same gate; with no clock
+                #       the trader is built exactly as before.
+                open_gate=night_emitter.open_allowed if phase_clock is not None else None,
             ),
         )
 
-    # Tech: route per-half stops when either half has one; then compose the
-    #       position-level take-profit trail beside them when its knobs are set.
-    # Why:  None keeps `run_backtest` skipping the exit step entirely, as every
-    #       reset package does, so the unedited hybrid matches them tick for tick.
-    #       The trail sits outside the router so it sees both sessions' prints;
-    #       composed through AnyOf, a live resume restores its best price (the
-    #       router itself has no restorable state).
-    day_stop, night_stop = _stop(p["day_stop_pct"]), _stop(p["night_stop_pct"])
-    routed = (RoutedExitRule(day_stop, night_stop)
-              if day_stop is not None or night_stop is not None else None)
+    # Tech: route the halves' own exit rules by session, then compose the
+    #       position-level trail beside them when its knobs are set.
+    # Why:  None keeps `run_backtest` skipping the exit step when nothing is set.
+    day_rule, night_rule = _half_exit(p, "day"), _half_exit(p, "night")
+    routed = None
+    if day_rule is not None or night_rule is not None:
+        routed = (RoutedExitRule(day_rule, night_rule) if book is None
+                  else OpenerRoutedExit(day_rule, night_rule, book))
     trail = profit_trail_from_knobs(p["tp_arm_pct"], p["tp_trail_pct"],
-                                    p["tp_giveback_frac"])
-
-    # Tech: the per-session trail — one ProfitTrail per session from its
-    #       prefixed knobs, fed every print by SessionTrail; refused beside the
-    #       position-level trail.
-    # Why:  two trails over one position would race on the same best price
-    #       under two widths, and a cell's label would not say which fired.
-    per_session = {
-        half: profit_trail_from_knobs(p[f"{half}_tp_arm_pct"],
-                                      p[f"{half}_tp_trail_pct"],
-                                      p[f"{half}_tp_giveback_frac"])
-        for half in ("day", "night")
-    }
-    if any(r is not None for r in per_session.values()):
-        if trail is not None:
-            raise ValueError("set the tp_* trail or the day_tp_*/night_tp_* "
-                             "trails, not both")
-        trail = SessionTrail(per_session["day"], per_session["night"])
-    exit_rule = any_of([routed, trail])
+                                    p["tp_giveback_frac"],
+                                    trail_min_pct=p["tp_trail_min_pct"],
+                                    trail_span_pct=p["tp_trail_span"])
+    # Tech: refuse the position-level trail beside either half's trail.
+    # Why:  two trails over one position would race under two widths, and a
+    #       row would not say which fired (as with SessionTrail before).
+    if trail is not None and any(p[f"{h}_tp_arm_pct"] is not None for h in ("day", "night")):
+        raise ValueError("set the tp_* trail or the day_tp_*/night_tp_* trails, not both")
+    # Tech: the position-wide stop and fixed target, on every print; each is
+    #       refused beside a per-half stop, and the target beside any trail.
+    # Why:  the SL/TP plan's decision 3 is ONE SL/TP over the whole position; a
+    #       per-half rule of the same kind left on would be a second, session-bound
+    #       one, and the row would not say which fired.
+    stop = EntryPercentStop(stop_pct=p["stop_pct"]) if p["stop_pct"] is not None else None
+    if stop is not None and any(p[f"{h}_stop_pct"] is not None for h in ("day", "night")):
+        raise ValueError("set stop_pct or day_/night_stop_pct, not both")
+    target = EntryPercentTarget(p["tp_target_pct"]) if p["tp_target_pct"] is not None else None
+    if target is not None and (trail is not None or any(p[f"{h}_tp_arm_pct"] is not None for h in ("day", "night"))):
+        raise ValueError("set tp_target_pct or a trail (tp_* / day_tp_* / night_tp_*), not both")
+    if target is not None and any(p[f"{h}_tp_target_pct"] is not None for h in ("day", "night")):
+        raise ValueError("set tp_target_pct or day_/night_tp_target_pct, not both")
+    exit_rule = any_of([routed, stop, trail, target])
 
     return {
         "forecaster": forecaster,

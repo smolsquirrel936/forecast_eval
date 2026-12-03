@@ -4,6 +4,13 @@
 **Pipeline:** builds the `TimestralForecaster` (or `Toto2Forecaster`) that [RoutedForecaster](../forecaster.md) uses for NIGHT-session boundaries.
 **Depends on:** [strategy/hybrid/timestral.py](../timestral.md), [forecaster/toto2.py](../../../forecaster/toto2.md)   **Used by:** [strategy/hybrid/wiring.py](../wiring.md)
 
+**Ridge hybrid (2026-11-26, branch `autoresearch_hybrid_ridge_1126`).** The default is
+`ridge`: `SessionRidgeForecaster`, this half's copy of live night's [ridge](ridge.md)
+over **NIGHT bars only**, with the frozen weights `ridge_h1140_front.json` (live night's fit redone on the front-only tape, so the half computes the features live night computes). `checkpoint`
+names the weights file; `session_mask` filters the series and is pinned to
+`environment.classify_session` by `tests/test_hybrid_ridge_halves.py`. The batch path
+equals `forecast()`. `timestral` and `toto2` still build.
+
 ## Responsibility
 `make_forecaster(...)` builds the NIGHT half's forecaster from the
 `night_forecaster` / `night_checkpoint` / `night_context_length` knobs and the shared

@@ -78,7 +78,7 @@ def test_each_half_emits_with_its_own_band():
         warmup_bars=0,
         day_buy_threshold=0.001, day_sell_threshold=-0.001, day_min_prob=0.65,
         night_buy_threshold=0.00045, night_sell_threshold=-0.00045,
-        night_min_prob=0.5, night_allow_open=True,
+        night_min_prob=0.5,
     )["emitter"]
     assert em.emit(fc(DAY_TS)) == "HOLD"
     assert em.emit(fc(NIGHT_TS)) == "BUY"
@@ -117,7 +117,8 @@ def test_identical_halves_decide_exactly_as_one_emitter():
                  full_confidence_prob=0.9)
     routed_em = wiring.make_strategy(
         warmup_bars=0, night_buy_threshold=0.001, night_sell_threshold=-0.001,
-        night_min_prob=0.65)["emitter"]
+        night_min_prob=0.65, day_buy_threshold=0.001, day_sell_threshold=-0.001,
+        day_min_prob=0.65, day_emitter_feed="all", night_emitter_feed="all")["emitter"]
     single = ThresholdEmitter(**knobs)
     stamps = list(pd.date_range("2024-03-04 12:30", periods=3, freq="30min")) + \
         list(pd.date_range("2024-03-04 15:00", periods=4, freq="30min")) + \
@@ -137,10 +138,7 @@ def make_trader():
     # read from the committed PARAMS: these tests are about routing, not any
     # iteration's open-block window (the day half must be able to open at
     # DAY_TS=10:00 whatever the committed block start is).
-    return execution, wiring.make_strategy(
-        warmup_bars=0,
-        day_open_block_start=None, day_open_block_end=None,
-    )["make_trader"](execution)
+    return execution, wiring.make_strategy(warmup_bars=0)["make_trader"](execution)
 
 
 def test_a_lot_opened_by_day_is_closed_by_night_and_both_mirrors_agree():
@@ -228,7 +226,8 @@ def test_only_the_half_with_a_stop_can_exit():
 
 
 TRAIL_OFF = dict(day_tp_arm_pct=None, day_tp_trail_pct=None,
-                 night_tp_arm_pct=None, night_tp_trail_pct=None)
+                 night_tp_arm_pct=None, night_tp_trail_pct=None,
+                 night_tp_trail_min_pct=None, night_tp_trail_span=None)
 
 
 def test_the_exit_rule_is_none_until_a_half_sets_a_stop():
@@ -239,17 +238,24 @@ def test_the_exit_rule_is_none_until_a_half_sets_a_stop():
     assert rule.halves["DAY"] is None and rule.halves["NIGHT"].stop_pct == 0.05
 
 
-def test_the_package_default_carries_the_adopted_stops():
-    """Adopted 2026-11-01 from HYBRID_PCTSTOP_REPORT.md: day 0.05 / night 0.06.
-    Since 2026-11-12 they sit in an AnyOf beside the per-session take-profit
-    trail, which makes the composed rule restorable rather than adoptable."""
+def test_the_package_default_is_the_adopted_exits():
+    """Since 2026-12-03 (hybrid_ddsltp_d2_none__n4_tr7): day bars check a 2 % stop,
+    night bars a 4 % stop and live night's tapering trail."""
+    from forecast_eval.exits.pct_stop import EntryPercentStop
+    from forecast_eval.exits.any_of import AnyOf
+    from forecast_eval.exits.profit_trail import ProfitTrail
     rule = wiring.make_strategy(warmup_bars=0)["exit_rule"]
-    routed = next(r for r in rule.rules if isinstance(r, RoutedExitRule))
-    assert routed.halves["DAY"].stop_pct == 0.05
-    assert routed.halves["NIGHT"].stop_pct == 0.06
-    assert routed.adoptable is True
-    assert rule.adoptable is False and rule.restorable is True
-    assert wiring.make_strategy(warmup_bars=0, **TRAIL_OFF)["exit_rule"].adoptable is True
+    assert isinstance(rule, RoutedExitRule)
+    day, night = rule.halves["DAY"], rule.halves["NIGHT"]
+    assert isinstance(day, EntryPercentStop) and day.stop_pct == 0.02
+    assert isinstance(night, AnyOf)
+    stop, trail = night.rules
+    assert isinstance(stop, EntryPercentStop) and stop.stop_pct == 0.04
+    assert isinstance(trail, ProfitTrail)
+    assert (trail.arm_pct, trail.trail_pct, trail.trail_min_pct, trail.trail_span_pct) == (0.07, 0.04, 0.032, 0.10)
+    assert rule.adoptable is False and rule.restorable and rule.state_keys == ("best_price",)
+    stops_only = wiring.make_strategy(warmup_bars=0, **TRAIL_OFF)["exit_rule"]
+    assert stops_only.adoptable and not stops_only.restorable
 
 
 # ---- R3/R4/R5: forecaster ---------------------------------------------------
@@ -307,7 +313,7 @@ def test_halves_on_one_checkpoint_share_the_loaded_model():
 
 def test_unedited_package_shares_one_forecaster_and_builds_fresh_objects():
     a, b = wiring.make_strategy(warmup_bars=0), wiring.make_strategy(warmup_bars=0)
-    assert a["forecaster"].shared
+    assert not a["forecaster"].shared       # two ridges on different weights
     assert a["emitter"] is not b["emitter"]
     assert a["forecaster"].halves["DAY"] is not b["forecaster"].halves["DAY"]
     assert a["forced_close"] is False
@@ -321,15 +327,18 @@ def test_an_unprefixed_band_knob_is_refused(knob):
 
 def test_the_history_window_must_cover_the_wider_half():
     with pytest.raises(ValueError, match="context_length"):
-        wiring.make_strategy(warmup_bars=0, night_context_length=4096)
-    s = wiring.make_strategy(warmup_bars=0, night_context_length=4096, context_length=4096)
-    assert not s["forecaster"].shared
+        wiring.make_strategy(warmup_bars=0, night_context_length=20000)
+    s = wiring.make_strategy(warmup_bars=0, night_context_length=20000, context_length=20000)
+    assert s["forecaster"].halves["NIGHT"].context_length == 20000
 
 
 def test_hybrid_sha_covers_the_router_and_both_halves():
     # timestral.py since the 2026-11-25 Timestral rebuild: both halves build from it.
+    # the ridge files and their weights since the ridge hybrid (2026-11-26).
     assert seam.FORECASTER_FILES["hybrid"] == (
-        "forecaster.py", "timestral.py", "day_half/forecaster.py", "night_half/forecaster.py")
+        "forecaster.py", "timestral.py", "day_half/forecaster.py", "night_half/forecaster.py",
+        "day_half/ridge.py", "day_half/ridge_day_h300.json", "night_half/ridge.py",
+        "night_half/ridge_h1140_front.json")
     assert len(seam.forecaster_sha("hybrid")) == 12
 
 
@@ -356,7 +365,7 @@ def test_a_lot_carries_across_the_session_change_in_a_real_run():
         warmup_bars=2,
         day_buy_threshold=0.001, day_sell_threshold=-0.001, day_min_prob=0.65,
         night_buy_threshold=0.00045, night_sell_threshold=-0.00045,
-        night_min_prob=0.5, night_allow_open=True,
+        night_min_prob=0.5,
     )
     f = RoutedForecaster(Bull("d"), Bull("n"), warmup_bars=2, stride_bars=2, horizon_bars=30)
     res = run_backtest(ticks, forecaster=f, emitter=s["emitter"], make_trader=s["make_trader"],

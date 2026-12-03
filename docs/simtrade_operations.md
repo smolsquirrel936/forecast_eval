@@ -761,7 +761,19 @@ that branch only.
 | day | `day_split_iter02` (09-29) | band ±0.001, `min_prob` 0.65, stride 30, stop 0.10 |
 | night | `night_iter30` (10-05; launched as `night_iter10`) + price ridge (11-09) | ridge forecaster (horizon 1140, history 3421 bars), band ±0.00044, `min_prob` 0.6 (inert), two-sided, stride 15, stop 0.05 |
 | fullday | `fullday_split_iter14` (11-19; launched as `fullday_split_iter07`, then `fullday_rev_iter34` 10-27) | Timestral-209M, ctx 2048, horizon/stride 5, band ±0.001, `min_prob` 0.65, trend filter off; passive entries 1 tick, rest 3 forecasts; night-only opens; 5-bar exit; no stop |
-| hybrid | `hybrid_split_iter22` (registered 10-27, **not yet started**) | day half ±0.0005 / 0.60, no opens 09:30–12:59; night half ±0.0007 / 0.50, opens and closes (11-16; closes only before); stride 30, stop 0.05 day / 0.06 night (11-01), take-profit trail day 0.10 / 0.03, night 0.12 / 0.02 (11-12) |
+| hybrid | `hybrid_ddsltp_d2_none__n4_tr7` (12-03, **not yet started**; the Toto2 `hybrid_split_iter22` ran from 10-27 to 11-21) | one price ridge per half (CPU), stride 15; day ±0.0002, night ±0.0006; phase gates on opens, 15 % / 40-day loss pause (in memory); stop 0.02 on day bars, 0.04 on night bars, night trail 0.07 / 0.04 taper |
+
+**2026-12-03: hybrid's strategy is replaced (user decision).** The Toto2 hybrid
+gives way to `hybrid_ddsltp_d2_none__n4_tr7` (`strategy/README.md`, "Hybrid"). Hybrid is flat and
+has no state files since 2026-11-25, so its next start is a `--fresh-start`.
+
+- **Before every hybrid restart, refresh its daily closes** (from `night/`):
+  `uv run --no-sync python -m forecast_eval.strategy.hybrid.night_half.phase outputs/bars_cache_hybrid.csv`.
+  The committed file ends 2026-11-30. After a longer gap, give it an RPT tape instead of the cache. A start it cannot cover refuses.
+- **Warm-up needs 15 000 full-day bars** (about 13 trading days). Copy `bars_cache_day_night.csv` to
+  `bars_cache_hybrid.csv` if the fetch falls short.
+- **`--resume` into a held lot** reads `exit_state_hybrid.json` (the night trail's best price). The
+  loss pause is not restored.
 
 **2026-11-09: night's forecaster is the price ridge (user decision).** Toto2
 is replaced by `strategy/night/ridge.py` with frozen weights

@@ -35,7 +35,9 @@ SESSIONS = ("day", "night", "fullday", "hybrid")
 #       their exact previous digest.
 FORECASTER_FILES = {
     "hybrid": ("forecaster.py", "timestral.py", "day_half/forecaster.py",
-               "night_half/forecaster.py"),
+               "night_half/forecaster.py", "day_half/ridge.py",
+               "day_half/ridge_day_h300.json", "night_half/ridge.py",
+               "night_half/ridge_h1140_front.json"),
 }
 
 

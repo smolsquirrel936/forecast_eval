@@ -1,4 +1,9 @@
-"""Threshold signal emitter (SPEC §5 config example).
+"""HYBRID-SLTP COPY (2026-12-02, autoresearch_trading_plan_hybrid_sltp.md Setup):
+autoresearch_night_fastdrop_1202:strategy/night/emitter.py (night iter22's package) verbatim,
+with only the relative-import depth changed. It is the NIGHT half's own; the other half
+has its own copy and never imports this one.
+
+Threshold signal emitter (SPEC §5 config example).
 
 Reads ``payload['predicted_return']`` from the Forecast and emits BUY/SELL/HOLD
 based on configured thresholds. When the forecast also carries a directional
@@ -20,17 +25,13 @@ PER-SESSION COPY (STRATEGY_SPLIT_PLAN S1). Verbatim copy of
 ``tests/test_strategy_isolation.py`` pins it), with only the relative-import depth
 changed. It is this package's to edit; the shared original is frozen and
 hash-guarded by ``tests/test_strategy_isolation.py``. Diverge freely here.
-
-HYBRID NIGHT-HALF COPY. Copied from ``main:strategy/night/emitter.py`` (the
-DAYNIGHT_TOTO2_RESET_PLAN reset, ``20767bb``) with only the relative-import
-depth changed. It is the NIGHT half's to edit in its own iterations of
-``autoresearch_trading_plan_hybrid_split07.md``; the other half must never import it.
 """
 from collections import deque
-from typing import Literal, Optional, Tuple
+from typing import Any, Literal, Optional, Tuple
 
 from ....events import Forecast, Signal
 from ...base import SignalEmitter
+from .phase import PHASES
 
 Direction = Literal["BUY", "SELL", "HOLD"]
 
@@ -44,9 +45,18 @@ class ThresholdEmitter(SignalEmitter):
         min_prob: Optional[float] = None,
         full_confidence_prob: float = 0.9,
         short_window: int = 3,
-        min_trend_ticks: float = 3.0,
+        min_trend_ticks: float = 10.0,
         path_momentum: bool = True,
         trend_filter: bool = True,
+        gate_vol_max: Optional[float] = None,
+        gate_trend_bars: Optional[int] = None,
+        gate_trend_max: Optional[float] = None,
+        phase_clock: Optional[Any] = None,
+        phase_block_short: Tuple[str, ...] = (),
+        phase_block_long: Tuple[str, ...] = (),
+        fast_trend: Optional[Any] = None,
+        fast_unblock_short: bool = False,
+        fast_block_long: bool = False,
     ):
         # Tech: reject configs where sell_threshold isn't strictly below
         #       buy_threshold, then store both plus the probability knobs.
@@ -89,6 +99,85 @@ class ThresholdEmitter(SignalEmitter):
         self.trend_filter = trend_filter
         self.path_momentum = path_momentum
         self._short_prices: deque = deque(maxlen=short_window + 1)
+        # Tech: the regime gates on OPENS (autoresearch_night_wf_1130 phase 2):
+        #       vol -- no open while the forecast's vol1140 > gate_vol_max; trend --
+        #       no open against a strong move: a BUY open while ret<N> < -max, a
+        #       SELL open while ret<N> > +max (N = gate_trend_bars, 1140 or 3420).
+        #       The decision itself is unchanged; open_allowed() reports the gate
+        #       for the latest decision and the Trader asks it only when flat.
+        # Why:  the 2024-08 / 2025-04 crashes are where the night fade lost; a
+        #       close must never be blocked (it reduces risk), and the emitter does
+        #       not know the position, so the gate is a flag the Trader reads.
+        #       All None (the default) leaves every decision and every run exact.
+        if (gate_trend_bars is None) != (gate_trend_max is None):
+            raise ValueError("gate_trend_bars and gate_trend_max are set together or not at all")
+        if gate_trend_bars is not None and int(gate_trend_bars) not in (1140, 3420):
+            raise ValueError(f"gate_trend_bars {gate_trend_bars} must be 1140 or 3420 (a ridge feature)")
+        self.gate_vol_max = gate_vol_max
+        self.gate_trend_key = None if gate_trend_bars is None else f"ret{int(gate_trend_bars)}"
+        self.gate_trend_max = gate_trend_max
+        # Tech: the market-phase gate (autoresearch_night_phase_1130): no SELL
+        #       open while the phase at the forecast's timestamp is in
+        #       phase_block_short, no BUY open while it is in phase_block_long.
+        # Why:  same open-only contract as the gates above; the phase comes from
+        #       a PhaseClock over daily closes stamped at or before the forecast.
+        bad = (set(phase_block_short) | set(phase_block_long)) - set(PHASES)
+        if bad:
+            raise ValueError(f"unknown phase(s) {sorted(bad)}; phases are {list(PHASES)}")
+        if (phase_block_short or phase_block_long) and phase_clock is None:
+            raise ValueError("phase_block_* needs a phase_clock")
+        self.phase_clock = phase_clock
+        self.phase_block_short = frozenset(phase_block_short)
+        self.phase_block_long = frozenset(phase_block_long)
+        # Tech: the fast-drop gate (autoresearch_night_fastdrop_1202): fast_trend
+        #       is a phase.DailyTrend over one feature, log(day close / SMA_N).
+        #       Below the fast SMA, fast_unblock_short lifts the phase's SHORT
+        #       block and fast_block_long blocks a LONG open.
+        # Why:  iter22's drawdowns are longs held into fast corrections that the
+        #       200-day phase sees weeks late; a short average reacts in days.
+        if (fast_unblock_short or fast_block_long) and fast_trend is None:
+            raise ValueError("fast_unblock_short / fast_block_long need a fast_trend")
+        self.fast_trend = fast_trend
+        self.fast_unblock_short = bool(fast_unblock_short)
+        self.fast_block_long = bool(fast_block_long)
+        self._open_ok = True
+
+    def _below_fast(self, timestamp: Any) -> bool:
+        # Tech: True when the last day close stamped <= timestamp is below its
+        #       fast SMA (NaN, i.e. too little history, counts as not below).
+        # Why:  one reading shared by both fast knobs, look-ahead free (DailyTrend).
+        return bool(self.fast_trend.at(timestamp)[0] < 0)
+
+    def _gate_allows_open(self, direction: Direction, payload: dict, timestamp: Any = None) -> bool:
+        # Tech: True unless a configured gate fires on this payload; a payload
+        #       without the feature (short history) never blocks; a bar with no
+        #       phase yet ('') never blocks.
+        # Why:  see __init__; missing features mean the ridge predicted 0 anyway.
+        if self.phase_clock is not None and timestamp is not None:
+            ph = self.phase_clock.at(timestamp)
+            if direction == "SELL" and ph in self.phase_block_short:
+                if not (self.fast_unblock_short and self._below_fast(timestamp)):
+                    return False
+            if direction == "BUY" and ph in self.phase_block_long:
+                return False
+        if self.fast_block_long and direction == "BUY" and timestamp is not None and self._below_fast(timestamp):
+            return False
+        if self.gate_vol_max is not None:
+            v = payload.get("vol1140")
+            if v is not None and v > self.gate_vol_max:
+                return False
+        if self.gate_trend_key is not None:
+            t = payload.get(self.gate_trend_key)
+            if t is not None:
+                if direction == "BUY" and t < -self.gate_trend_max:
+                    return False
+                if direction == "SELL" and t > self.gate_trend_max:
+                    return False
+        return True
+
+    def open_allowed(self) -> bool:
+        """Whether the latest decision may OPEN a position (closes are never gated)."""
+        return self._open_ok
 
     def _trend_confirms(self, direction: Direction, payload: dict) -> bool:
         # Tech: append this bar's last_price to the rolling window, then require the
@@ -214,4 +303,10 @@ class ThresholdEmitter(SignalEmitter):
         # Why:  this is what the run loop calls so conviction reaches the Trader for
         #       aggression (#1) and sizing (#7).
         direction, strength = self._decide(forecast)
+        # Tech: record the open gate for this decision (HOLD or no gate: allowed).
+        # Why:  the run loop and live call trader.on_signal right after this, so
+        #       the flag always belongs to the signal the Trader is acting on.
+        payload = forecast.payload if forecast is not None and isinstance(forecast.payload, dict) else {}
+        self._open_ok = direction == "HOLD" or self._gate_allows_open(
+            direction, payload, forecast.timestamp if forecast is not None else None)
         return Signal(direction=direction, strength=strength)

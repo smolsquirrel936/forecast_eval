@@ -26,6 +26,7 @@ the Trader sizes on. Its decision is used only for NIGHT-session forecasts.
   decision of the forecast's session's half. So its `_short_prices` deque follows
   the same continuous stream as its forecaster, and any state added here counts
   across both sessions. Stateful: a fresh instance per run.
+- **Re-copied 2026-12-02 (branch `autoresearch_hybrid_sltp_1202`)** from night iter22's package (`autoresearch_night_fastdrop_1202:strategy/night/emitter.py`): adds the regime and market-phase open gates (`phase_clock`, `phase_block_short` / `_long`, [phase.py](phase.md)) and `open_allowed()`. All gates default off, so a run without them is unchanged.
 
 ## Related
 [strategy/hybrid/wiring.py](../wiring.md) · [strategy/hybrid/router.py](../router.md) · [strategy/night/ (the session package)](../../night/wiring.md)
