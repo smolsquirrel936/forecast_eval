@@ -428,10 +428,11 @@ def test_the_boundary_line_is_drawn_on_all_three_figures(tmp_path, monkeypatch):
     split = pd.Timestamp(json.loads(
         (out / "params.json").read_text())["train_split_ts"])
 
-    # 4 matplotlib axes (equity + drawdown, price, attribution) and, when plotly
+    # 5 matplotlib axes (equity + drawdown + drawdown % of account -- the run has
+    # real_data's default --capital -- then price, attribution) and, when plotly
     # is installed, 3 interactive figures.
     mpl = [ts for kind, ts in drawn if kind == "mpl"]
-    assert len(mpl) == 4, drawn
+    assert len(mpl) == 5, drawn
     assert all(ts == split for ts in mpl)
     if reports._HAS_PLOTLY:
         assert [ts for kind, ts in drawn if kind == "plotly"] == [split] * 3
