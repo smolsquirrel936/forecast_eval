@@ -333,6 +333,70 @@ def test_plotly_no_trades_leaves_ranges_unpinned():
     assert fig.layout.yaxis4.range is None
 
 
+# -------- drawdown % of account (2026-12-31) ---------------------------------
+
+CAP = 10_000.0
+
+
+def test_drawdown_pct_is_account_drop_from_its_peak():
+    """Equity 0, 10, 5, 8 pts at 200/pt on 10 000: account 10 000, 12 000,
+    11 000, 11 600 -> peak 12 000 -> 0, 0, -8.33 %, -3.33 %."""
+    from forecast_eval.reports import _drawdown_pct
+    eq = _equity_series(_trades([10.0, -5.0, 3.0], hold_min=5))
+    assert list(_drawdown_pct(eq, PV, CAP)) == pytest.approx(
+        [0.0, 0.0, -100 * 1000 / 12000, -100 * 400 / 12000])
+
+
+def test_drawdown_pct_measures_a_first_loss_from_capital():
+    """No zero origin (bundle without entry_ts): the peak is still the capital."""
+    from forecast_eval.reports import _drawdown_pct
+    eq = pd.DataFrame({"timestamp": [pd.Timestamp("2024-01-02")], "equity": [-10.0]})
+    assert list(_drawdown_pct(eq, PV, CAP)) == pytest.approx([-20.0])
+
+
+def test_mpl_with_capital_writes_a_png(tmp_path):
+    out = tmp_path / "equity.png"
+    plot_equity_drawdown_mpl(_trades([10.0, -5.0, 3.0]), out,
+                             ticks=_ticks(range(100, 200)), point_value=PV,
+                             capital=CAP, split_ts=pd.Timestamp("2024-01-02 09:30"))
+    assert out.exists() and out.stat().st_size > 0
+
+
+@pytestmark_plotly
+def test_plotly_capital_adds_a_percent_row_with_the_values():
+    trades = _trades([10.0, -5.0, 3.0], hold_min=5)
+    fig = plot_equity_drawdown_plotly(trades, ticks=_ticks(range(90, 200)),
+                                      point_value=PV, capital=CAP)
+    pct = next(t for t in fig.data if t.name == "drawdown %")
+    assert pct.yaxis == "y5"
+    assert list(pct.y) == pytest.approx(
+        [0.0, 0.0, -100 * 1000 / 12000, -100 * 400 / 12000])
+    lo, hi = fig.layout.yaxis5.range
+    assert lo <= min(pct.y) and hi >= 0.0
+
+
+@pytestmark_plotly
+def test_plotly_without_capital_is_the_old_two_row_chart():
+    """The live status page passes no capital and must draw what it always drew."""
+    fig = plot_equity_drawdown_plotly(_trades([10.0, -5.0, 3.0]),
+                                      ticks=_ticks(range(100, 200)), point_value=PV)
+    assert "drawdown %" not in [t.name for t in fig.data]
+    assert fig.layout.height == 520
+
+
+@pytestmark_plotly
+def test_plotly_toggle_masks_still_cover_the_percent_row():
+    fig = plot_equity_drawdown_plotly(_trades([10.0, -5.0, 3.0]),
+                                      ticks=_ticks(range(100, 200)),
+                                      point_value=PV, capital=CAP)
+    bh_idx = next(i for i, t in enumerate(fig.data) if t.name == "buy & hold")
+    for b in fig.layout.updatemenus[0].buttons:
+        assert len(b.args[0]["visible"]) == len(fig.data)
+    off = [i for i, v in enumerate(fig.layout.updatemenus[0].buttons[1].args[0]["visible"])
+           if not v]
+    assert off == [bh_idx]
+
+
 # -------- HTML summary sections ----------------------------------------------
 
 def test_summary_renders_trade_analysis_under_the_trading_block():
@@ -506,6 +570,19 @@ def test_generate_report_reads_point_value_from_params(tmp_path):
     if _HAS_PLOTLY:
         html = paths["html"].read_text(encoding="utf-8")
         assert "currency @ 50" in html
+
+
+@pytestmark_plotly
+@pytest.mark.parametrize("params,want", [
+    ({"capital": 1_000_000.0}, True),
+    ({"fee_rate": 0.0002}, False),          # older bundle: no capital, no panel
+    ({"capital": None}, False),
+])
+def test_generate_report_percent_panel_follows_params_capital(tmp_path, params, want):
+    d = tmp_path / "run"
+    _write_bundle(d, params=params)
+    html = generate_report(d)["html"].read_text(encoding="utf-8")
+    assert ("% of account" in html) is want
 
 
 def test_generate_report_defaults_point_value_for_older_bundles(tmp_path):

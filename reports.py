@@ -1,7 +1,8 @@
 """Performance-report charts (PNG + interactive HTML).
 
 Loads the parquet artifacts emitted by ``logging_io.write_all`` and renders:
-  * equity_drawdown — cumulative net PnL with underwater drawdown panel
+  * equity_drawdown — cumulative net PnL with underwater drawdown panel, plus a
+    drawdown-% of account panel when the run has a capital
   * price_fills     — price series with BUY / SELL fill markers
   * signal_vs_realized — frictionless signal PnL overlaid on realized PnL
 
@@ -157,6 +158,20 @@ def _equity_series(trades: pd.DataFrame) -> pd.DataFrame:
     return _with_origin(out, _first_entry(trades), ["equity", "drawdown"])
 
 
+def _drawdown_pct(eq: pd.DataFrame, point_value: float, capital: float) -> pd.Series:
+    # Tech: the account-capital drawdown in percent — account = capital + equity ×
+    #       point_value, peak = its running max (never below capital), drawdown =
+    #       (account − peak) / peak × 100. One value per row of the equity curve.
+    # Why:  the points drawdown says nothing about how deep a dip is for the
+    #       money behind it; the user asked for it as a percent of the account
+    #       (2026-12-31), at the run's own --capital. Flooring the peak at capital
+    #       is the account before the first trade, so a curve with no zero origin
+    #       (a bundle without entry_ts) still measures a first loss from capital.
+    account = capital + eq["equity"].astype(float) * point_value
+    peak = account.cummax().clip(lower=capital)
+    return (account - peak) / peak * 100.0
+
+
 def _with_origin(curve: pd.DataFrame, start, value_cols: list) -> pd.DataFrame:
     # Tech: prepend a zero row at `start`, so a cumulative curve opens from flat
     #       rather than from the value of its first close.
@@ -222,18 +237,26 @@ def plot_equity_drawdown_mpl(
     fee_rate: float = 0.0002,
     point_value: float = 200.0,
     split_ts=None,
+    capital: Optional[float] = None,
 ) -> None:
-    # Tech: a 2-row figure (equity on top 3/4, drawdown below); when there are no
-    #       trades, print a centered "no trades" placeholder instead of curves.
+    # Tech: a 2-row figure (equity on top 3/4, drawdown below), plus a third row
+    #       with the drawdown as a percent of the account when `capital` is a
+    #       positive number; when there are no trades, print a centered "no
+    #       trades" placeholder instead of curves.
     # Why:  the shared-x stacked layout lets you read drawdown directly under the
     #       equity that caused it; the placeholder keeps the report well-formed even
     #       for a run that never traded (so downstream HTML embedding doesn't break).
+    #       Without a capital the figure is exactly the old two rows.
     eq = _equity_series(trades)
     bh = _buy_and_hold_curve(eq, ticks, fee_rate)
-    fig, (ax1, ax2) = plt.subplots(
-        2, 1, figsize=(11, 6), sharex=True,
-        gridspec_kw={"height_ratios": [3, 1]},
-    )
+    with_pct = capital is not None and capital > 0
+    axes = plt.subplots(
+        3 if with_pct else 2, 1, figsize=(11, 7.5 if with_pct else 6), sharex=True,
+        gridspec_kw={"height_ratios": [3, 1, 1] if with_pct else [3, 1]},
+    )[1]
+    ax1, ax2 = axes[0], axes[1]
+    ax3 = axes[2] if with_pct else None
+    fig = ax1.figure
     if eq.empty:
         ax1.text(0.5, 0.5, "no trades", ha="center", va="center",
                  transform=ax1.transAxes)
@@ -251,6 +274,13 @@ def plot_equity_drawdown_mpl(
         ax2.fill_between(eq["timestamp"], 0, eq["drawdown"],
                          color="#d62728", alpha=0.6, step="post")
         ax2.axhline(0, color="grey", lw=0.5)
+        # Tech: the third row, the same underwater shape in percent of the account.
+        # Why:  read under the points panel, it shows whether a dip of N points was
+        #       a large or a small share of the money at the time (see _drawdown_pct).
+        if with_pct:
+            ax3.fill_between(eq["timestamp"], 0, _drawdown_pct(eq, point_value, capital),
+                             color="#d62728", alpha=0.6, step="post")
+            ax3.axhline(0, color="grey", lw=0.5)
         # Tech: overlay the net buy-and-hold mark-to-market curve over the same span,
         #       when a price series is available, and show a legend to tell them apart.
         # Why:  a passive-hold reference makes the strategy's edge (or lack of it) read
@@ -284,9 +314,13 @@ def plot_equity_drawdown_mpl(
     ax1.set_ylabel("Cumulative net PnL (points)")
     ax1.set_title("Equity curve")
     ax2.set_ylabel("Drawdown")
-    ax2.set_xlabel("Time")
-    ax2.xaxis.set_major_locator(mdates.AutoDateLocator())
-    ax2.xaxis.set_major_formatter(mdates.ConciseDateFormatter(ax2.xaxis.get_major_locator()))
+    if with_pct:
+        _axvline_split(ax3, split_ts, annotate=False)
+        ax3.set_ylabel(f"Drawdown %\n(capital {capital:,.0f})")
+    bottom = axes[-1]
+    bottom.set_xlabel("Time")
+    bottom.xaxis.set_major_locator(mdates.AutoDateLocator())
+    bottom.xaxis.set_major_formatter(mdates.ConciseDateFormatter(bottom.xaxis.get_major_locator()))
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
@@ -300,6 +334,7 @@ def plot_equity_drawdown_plotly(
     point_value: float = 200.0,
     split_ts=None,
     until=None,
+    capital: Optional[float] = None,
 ) -> "go.Figure":
     # Tech: the interactive twin of the equity/drawdown chart — two stacked panels,
     #       each with a left points axis and a right currency axis that is the exact
@@ -326,12 +361,29 @@ def plot_equity_drawdown_plotly(
                                            "drawdown": last["drawdown"]}])],
                        ignore_index=True)
     bh = _buy_and_hold_curve(eq, ticks, fee_rate)
-    fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True,
-        specs=[[{"secondary_y": True}], [{"secondary_y": True}]],
-        row_heights=[0.72, 0.28], vertical_spacing=0.04,
-        subplot_titles=("Cumulative net PnL", "Drawdown"),
-    )
+    # Tech: with a positive `capital`, add a third row under the points drawdown:
+    #       the same drawdown as a percent of the account (_drawdown_pct), on a
+    #       single percent axis. Its y axis is yaxis5, after the four of rows 1-2.
+    # Why:  the user asked for it under the points drawdown (2026-12-31). Rows 1-2
+    #       keep their axis names, and a None capital (the live status page) draws
+    #       exactly the old two-row chart.
+    with_pct = capital is not None and capital > 0
+    if with_pct:
+        fig = make_subplots(
+            rows=3, cols=1, shared_xaxes=True,
+            specs=[[{"secondary_y": True}], [{"secondary_y": True}],
+                   [{"secondary_y": False}]],
+            row_heights=[0.6, 0.2, 0.2], vertical_spacing=0.04,
+            subplot_titles=("Cumulative net PnL", "Drawdown",
+                            f"Drawdown, % of account (capital {capital:,.0f})"),
+        )
+    else:
+        fig = make_subplots(
+            rows=2, cols=1, shared_xaxes=True,
+            specs=[[{"secondary_y": True}], [{"secondary_y": True}]],
+            row_heights=[0.72, 0.28], vertical_spacing=0.04,
+            subplot_titles=("Cumulative net PnL", "Drawdown"),
+        )
     if not eq.empty:
         # Tech: strategy equity and the optional buy-and-hold overlay go on the row-1
         #       points axis (primary); a transparent, hover-less carrier trace bound
@@ -370,6 +422,17 @@ def plot_equity_drawdown_plotly(
             name="drawdown (currency)", showlegend=False, hoverinfo="skip",
             line=dict(color="rgba(0,0,0,0)"),
         ), row=2, col=1, secondary_y=True)
+        if with_pct:
+            dd_pct = _drawdown_pct(eq, point_value, capital)
+            fig.add_trace(go.Scatter(
+                x=eq["timestamp"], y=dd_pct, mode="lines",
+                name="drawdown %", fill="tozeroy", showlegend=False,
+                line=dict(color="#d62728", width=1),
+                hovertemplate="%{y:.2f}%<extra>drawdown %</extra>",
+            ), row=3, col=1)
+            pct_span = _currency_axis_range([dd_pct], 1.0, include_zero=True)
+            if pct_span is not None:
+                fig.update_yaxes(range=list(pct_span[0]), row=3, col=1)
 
         # Tech: pin both panels' point/currency ranges as exact rescale pairs, derived
         #       from the curves they display (equity span over strategy + buy & hold;
@@ -407,7 +470,12 @@ def plot_equity_drawdown_plotly(
     if split_ts is not None:
         fig.add_vline(x=split_ts, line_width=1.3, line_dash="dash",
                       line_color=_SPLIT_COLOR, row=2, col=1)
-    fig.update_layout(height=520, showlegend=not bh.empty,
+    if with_pct:
+        fig.update_yaxes(title_text="% of account", row=3, col=1)
+        if split_ts is not None:
+            fig.add_vline(x=split_ts, line_width=1.3, line_dash="dash",
+                          line_color=_SPLIT_COLOR, row=3, col=1)
+    fig.update_layout(height=660 if with_pct else 520, showlegend=not bh.empty,
                       margin=dict(t=40, l=60, r=70, b=40))
 
     # Tech: when buy & hold is present, add a button group that toggles its trace —
@@ -1064,6 +1132,14 @@ def generate_report(
         point_value = float(settings["point_value"]) if settings and "point_value" in settings else 200.0
     except (TypeError, ValueError):
         point_value = 200.0
+    # Tech: the run's --capital from settings, or None when absent/unparseable.
+    # Why:  it is the base of the equity chart's drawdown-% panel; a bundle
+    #       without one (older runs, live run dirs) gets no panel rather than a
+    #       percent of a capital nobody chose.
+    try:
+        capital = float(settings["capital"]) if settings and settings.get("capital") is not None else None
+    except (TypeError, ValueError):
+        capital = None
 
     paths = {}
     paths["equity_png"] = out_dir / "equity_drawdown.png"
@@ -1077,7 +1153,7 @@ def generate_report(
 
     plot_equity_drawdown_mpl(trades, paths["equity_png"], ticks=ticks,
                              fee_rate=fee_rate, point_value=point_value,
-                             split_ts=split_ts)
+                             split_ts=split_ts, capital=capital)
 
     paths["price_png"] = out_dir / "price_fills.png"
     plot_price_fills_mpl(fills, ticks, paths["price_png"], split_ts=split_ts)
@@ -1099,7 +1175,7 @@ def generate_report(
         figs = [
             plot_equity_drawdown_plotly(trades, ticks=ticks, fee_rate=fee_rate,
                                         point_value=point_value,
-                                        split_ts=split_ts),
+                                        split_ts=split_ts, capital=capital),
             plot_price_fills_plotly(fills, ticks, split_ts=split_ts),
             plot_signal_vs_realized_plotly(signals, trades, split_ts=split_ts),
         ]

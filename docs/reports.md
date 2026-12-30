@@ -21,6 +21,21 @@ re-rendering from existing logs.
 
 ## The three charts
 - **equity_drawdown** — cumulative net PnL with an underwater drawdown panel.
+
+### Drawdown as a percent of the account (since 2026-12-31)
+
+When the run has a positive `capital` in `params.json` (real_data's `--capital`,
+default 1 000 000), the equity chart gets a third panel under the points
+drawdown, in the HTML and the PNG: the drawdown as a percent of the account.
+Account = `capital` + cumulative net points × `point_value`; drawdown % =
+(account − its running peak) / peak × 100, with the peak never below `capital`
+(`_drawdown_pct`). One lot, not compounded, so the number depends on the capital
+the run was given. User request 2026-12-31.
+
+A bundle without `capital` (older runs, live run directories) gets no panel
+rather than a percent of an invented base. `plot_equity_drawdown_*` take it as
+the `capital=` keyword; without it they draw the old two panels, so the live
+status page, which passes none, is unchanged.
 - **price_fills** — price (real ticks if `--data` given, else reconstructed from
   fills) with green ▲ BUY / red ▼ SELL markers.
 - **signal_vs_realized** — the frictionless signal curve overlaid on realized PnL;
