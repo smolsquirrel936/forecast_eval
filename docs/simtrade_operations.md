@@ -888,7 +888,7 @@ fullday trades it from the 2026-10-27 restart.
   is restorable: `--resume` restores its best price from
   `exit_state_day_night.json`, or from a typed `--exit-state` (§5).
 - **The held-out numbers are optimistic.** The config was chosen with the
-  held-out window (`autoresearch_trading_plan_fullday_reversal.md`, phase 2
+  held-out window (`research_plan_fullday_reversal.md`, phase 2
   Result), so this soak is its first clean test.
 - **The 10-27 start** follows "Resuming on the 2026-10-24 code" below, with
   two differences for fullday:

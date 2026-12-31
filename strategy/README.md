@@ -151,7 +151,7 @@ places orders on.** `live/config.py` holds only the provenance record.
 
 - **Source:** tag `fullday_split_iter14` (`f3efaa4`) on
   `autoresearch_split_0.7_fullday_b`, forked from `main` @ `72e801e`; plan
-  `../../autoresearch_trading_plan_fullday_split07.md` (loop restart
+  `../../research_plan_fullday_split07.md` (loop restart
   2026-11-17), ledger `results_fullday.tsv` on that branch. The loop ran the
   config as command-line flags on main's untuned package; here it is `PARAMS`.
   Ported, not merged (user decision 2026-11-19).
@@ -191,7 +191,7 @@ places orders on.** `live/config.py` holds only the provenance record.
 - **Source:** `autoresearch_fullday_reversal_1026` →
   `candidate_fullday_iter34` (merged 2026-10-26 as `4104409`). It is the loop's `iter34`;
   the loop's last kept run (`iter35`, cooldown 48) was not taken. Plan and
-  results: `../../autoresearch_trading_plan_fullday_reversal.md`, phase 2. Both
+  results: `../../research_plan_fullday_reversal.md`, phase 2. Both
   branches were deleted 2026-11-15; their commits are on this branch (loop tip
   `a17466a`, merge `4104409`).
 - **Score:** train-70 % Calmar **4.4463**, 181 trades, net +10 789, max
@@ -280,7 +280,7 @@ half manages it (`strategy/hybrid/router.py`). It replaced the Toto2 hybrid
 | shared | stride 15, context 15 000 full-day bars, CPU only; no opens for 40 days after the closed trades lose 15 % from their peak | |
 
 - **Source:** `autoresearch_hybrid_ddsltp_1203` @ `bc9301f` (local branch), placed without merging it. Plans and
-  results: `../../autoresearch_trading_plan_hybrid_{ridge,sltp,dd,ddsltp}.md`.
+  results: `../../research_plan_hybrid_{ridge,sltp,dd,ddsltp}.md`.
 - **Score** (medians of 15 forecast schedules, percent of entry price, 1 lot, open
   losses included): Train 2018-01 .. 2025-08 net 110.6 %, drawdown −19.0 % (worst
   −23.0 %), Calmar 5.90, 273 trades; 2025-09 .. 2026-11 net 64.0 %, drawdown −18.1 %

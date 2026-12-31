@@ -3,7 +3,7 @@
 Copied verbatim from ``simtrade_0929:strategy/fullday/timestral.py`` (live
 fullday's adapter since the 2026-11-19 iter14 port, including its per-tick
 fix) for the Timestral rebuild of the hybrid
-(``autoresearch_trading_plan_hybrid_split07.md``, 2026-11-25). Two changes:
+(``research_plan_hybrid_split07.md``, 2026-11-25). Two changes:
 this paragraph, and ``_patch_size`` in ``__init__`` (see the comment there).
 
 It sits at the package level, beside the router, because **both halves build

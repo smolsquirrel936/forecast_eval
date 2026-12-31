@@ -1,4 +1,4 @@
-"""Hybrid SL/TP grid setup (autoresearch_trading_plan_hybrid_grid.md): each half's own
+"""Hybrid SL/TP grid setup (research_plan_hybrid_grid.md): each half's own
 stop / trail / fixed target, routed to the lots that half opened, on every bar."""
 import pandas as pd
 import pytest

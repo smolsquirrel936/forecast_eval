@@ -1,4 +1,4 @@
-"""HYBRID-SLTP COPY (2026-12-02, autoresearch_trading_plan_hybrid_sltp.md Setup):
+"""HYBRID-SLTP COPY (2026-12-02, research_plan_hybrid_sltp.md Setup):
 autoresearch_night_fastdrop_1202:strategy/night/emitter.py (night iter22's package) verbatim,
 with only the relative-import depth changed. It is the NIGHT half's own; the other half
 has its own copy and never imports this one.

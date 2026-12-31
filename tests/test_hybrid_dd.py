@@ -1,4 +1,4 @@
-"""Hybrid drawdown search setup (autoresearch_trading_plan_hybrid_dd.md): per-half open gates and the loss pause."""
+"""Hybrid drawdown search setup (research_plan_hybrid_dd.md): per-half open gates and the loss pause."""
 import pandas as pd
 import pytest
 

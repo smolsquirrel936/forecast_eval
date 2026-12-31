@@ -32,7 +32,7 @@ the original order.
   `forecaster/toto2.py` has them; [timestral.py](timestral.md) holds
   `_patch_size = None` for this reason.
 - **Stride is shared** (one engine stride). **Horizon is shared unless
-  `horizon_bars` is None** (since 2026-11-26, `autoresearch_trading_plan_hybrid_ridge.md`
+  `horizon_bars` is None** (since 2026-11-26, `research_plan_hybrid_ridge.md`
   Step 0c): with an int, a half with its own horizon is refused at construction;
   with None, each half keeps its own, every Forecast carries its half's
   `horizon_bars`, and the router's `forecast_horizon_bars` is None. The forecast

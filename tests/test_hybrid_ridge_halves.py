@@ -1,4 +1,4 @@
-"""The ridge hybrid's half forecasters (autoresearch_trading_plan_hybrid_ridge.md Step 0c).
+"""The ridge hybrid's half forecasters (research_plan_hybrid_ridge.md Step 0c).
 
 Each half runs its copy of live night's ridge over its own session's bars only.
 These cases pin the three properties the parity gate rests on: the session mask

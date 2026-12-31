@@ -21,7 +21,7 @@ PER-SESSION COPY (STRATEGY_SPLIT_PLAN S1). Verbatim copy of
 changed. It is this package's to edit; the shared original is frozen and
 hash-guarded by ``tests/test_strategy_isolation.py``. Diverge freely here.
 
-DIVERGED (fullday_rev_iter16, autoresearch_trading_plan_fullday_reversal.md
+DIVERGED (fullday_rev_iter16, research_plan_fullday_reversal.md
 decision 8): the emitter gained a position-aware **exit band** —
 ``bind_position`` lets wiring's ``make_trader`` hand it a live-position getter,
 and while positioned, an *opposite*-side signal clears at the narrower

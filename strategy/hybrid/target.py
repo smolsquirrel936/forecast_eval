@@ -1,4 +1,4 @@
-"""HYBRID's fixed take-profit target (``autoresearch_trading_plan_hybrid_sltp.md``, 2026-12-02).
+"""HYBRID's fixed take-profit target (``research_plan_hybrid_sltp.md``, 2026-12-02).
 
 Closes the position as soon as it is ``target_pct`` in its favour from the entry
 price, on any print, day or night. The hybrid SL/TP search tries it as the

@@ -1,6 +1,6 @@
 """Threshold signal emitter (SPEC §5 config example).
 
-HYBRID-RIDGE COPY (2026-11-26, autoresearch_trading_plan_hybrid_ridge.md Step 0c):
+HYBRID-RIDGE COPY (2026-11-26, research_plan_hybrid_ridge.md Step 0c):
 simtrade_0929:strategy/night/emitter.py (live NIGHT) verbatim, with only the
 relative-import depth changed. It is the DAY half's own; the other half
 has its own copy and never imports this one.

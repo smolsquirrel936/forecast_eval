@@ -1,4 +1,4 @@
-"""HYBRID's opener routing (``autoresearch_trading_plan_hybrid_grid.md``, 2026-12-02).
+"""HYBRID's opener routing (``research_plan_hybrid_grid.md``, 2026-12-02).
 
 The grid search gives each half its own SL/TP, and the user's decision is that a
 half's SL/TP guards **the positions that half opened, on every bar, day or night**

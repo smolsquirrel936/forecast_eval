@@ -1,6 +1,6 @@
 """HYBRID's NIGHT-half forecaster construction site.
 
-Since 2026-11-26 (``autoresearch_trading_plan_hybrid_ridge.md`` Step 0c) the
+Since 2026-11-26 (``research_plan_hybrid_ridge.md`` Step 0c) the
 default is ``ridge``: this half's copy of live night's price ridge
 (``night_half/ridge.py``) with frozen weights from ``night_half/ridge_h1140_front.json``,
 fed **only NIGHT bars**. The weights are live night's fit redone on the front-only night tape

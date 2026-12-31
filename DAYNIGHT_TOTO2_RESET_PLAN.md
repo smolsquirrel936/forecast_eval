@@ -97,7 +97,7 @@ git -C forecast_eval tag archive/pre-toto2-reset  1c7901d
   `.console.log`) into `outputs/archive_rsi_2026-09/`. Keeps the plan rule
   "never reuse an `iterNN`" satisfiable when the new loops start at `iter01`.
   Leave `iter*_fullday_*` in place.
-- Copy `autoresearch_trading_plan{,_day,_night}.md` (repo root `night/`, **not
+- Copy `research_plan{,_day,_night}.md` (repo root `night/`, **not
   under git**) to `outputs/archive_rsi_2026-09/plans/`. They are about to be
   rewritten and nothing else preserves them.
 - `results_day.tsv` / `results_night.tsv` need no copy — they are tracked, and
@@ -165,7 +165,7 @@ Run G1 → G2 → G3 in order; stop at the first failure.
 - `results_day.tsv`, `results_night.tsv` → header line only (keep the existing
   8-column header; no BOM — the current `results_day.tsv` starts with one, drop it;
   end with a trailing newline, per the two row-repair commits).
-- Rewrite `autoresearch_trading_plan_day.md` and `_night.md` (under `night/`):
+- Rewrite `research_plan_day.md` and `_night.md` (under `night/`):
   - "What the package runs today" → Toto2 + `ThresholdEmitter` + two-sided `Trader`.
   - Locked decisions 6–8 → Toto2 knobs are **live**, forecasts need the GPU and
     `--precompute`, `forecaster_sha` is meaningful again.
@@ -184,7 +184,7 @@ Run G1 → G2 → G3 in order; stop at the first failure.
     loop that the reset meant to start clean, its evidence came from other strategies and
     fees, and two of its claims did not match the archived results. The history stays in
     the archive tags and `outputs/archive_*` folders.)*
-- Index `autoresearch_trading_plan.md`: both sessions "baseline: none yet — Toto2".
+- Index `research_plan.md`: both sessions "baseline: none yet — Toto2".
 
 ### Phase 8 — land
 
@@ -229,7 +229,7 @@ run per session. Output dirs: `outputs/reset_g3_{night,day}_<ts>/` (not `iterNN`
 - **`results.tsv` rows `4282d33`/`3c3ae38` are tape-vintage-bound.** If the tapes
   were rebuilt after 2026-09-01, G3 cannot pass and must be re-baselined instead —
   a human decision, recorded before proceeding.
-- **Untracked plan files.** The three `autoresearch_trading_plan*.md` live outside
+- **Untracked plan files.** The three `research_plan*.md` live outside
   git; Phase 1's copy is their only backup.
 
 ---
@@ -315,7 +315,7 @@ all of these, two new test files, and **one shared test**: `e773c23` rewrote
   `archive/pre-fullday-reset` → `90bff4c`, both local (deleted on 2026-11-15; the commits stay
   reachable from `main`). `iter0{1..5}_fullday_*` (10 entries) and
   the four `fullday_band_sweep*` files moved to `outputs/archive_fullday_2026-09/`. Copies of
-  `autoresearch_trading_plan_fullday.md` and the index went under `plans/`.
+  `research_plan_fullday.md` and the index went under `plans/`.
 - **F2–F4.** Branch `fullday_toto2_reset` from `main@90bff4c`. `strategy/fullday` and
   `docs/strategy/fullday` restored to `20767bb` (index diff empty). `combine.py`, `combine.md`,
   `test_fullday_combine.py` and `test_fullday_trader.py` deleted. The fullday band test was
@@ -347,7 +347,7 @@ all of these, two new test files, and **one shared test**: `e773c23` rewrote
   | restored package, same invocation | **97** | **+9 835.189350** | −7 037.6335 | **1.3975137** | 78 648 / 470.9 s |
 
   Output in `outputs/reset_g3_fullday_20260914_*/`; banner `forecaster_sha b3629e2074f0`.
-- **F7.** `results_fullday.tsv` reset to its header. `autoresearch_trading_plan_fullday.md`
+- **F7.** `results_fullday.tsv` reset to its header. `research_plan_fullday.md`
   rewritten in the day/night Toto2 format: the Step-0 sweep is no longer a precondition,
   `--warmup-bars 5000` (eval from 2018-01-09 02:50), no inherited Calmar, and the selector test
   is flagged as the one test a band change must update. Index row updated.
@@ -382,4 +382,4 @@ session plans carry the new shas.
 
 `STRATEGY_SPLIT_PLAN.md` (§1 defaults, G1) · `LIVE_STRATEGY_ROUTING_PLAN.md` (D9, D10) ·
 `TAPE_REBUILD_PLAN.md` · `results.tsv` · `../UV_SETUP.md` ·
-`../autoresearch_trading_plan.md`
+`../research_plan.md`

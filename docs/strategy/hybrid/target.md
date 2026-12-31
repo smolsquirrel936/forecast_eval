@@ -17,7 +17,7 @@ price, on any print, day or night (`tp_target_pct` in the wiring).
 - `target_pct` is a fraction in (0, 1), like `stop_pct`; 5 for 5 % is refused.
 - Adoptable: it reads only the side and the entry price.
 - The wiring refuses it beside any trail, so a row has one take-profit form.
-- Branch `autoresearch_hybrid_sltp_1202`, plan `autoresearch_trading_plan_hybrid_sltp.md`.
+- Branch `autoresearch_hybrid_sltp_1202`, plan `research_plan_hybrid_sltp.md`.
 
 ## Related
 [strategy/hybrid/wiring.md](wiring.md) · [exits/pct_stop.md](../../exits/pct_stop.md) · [exits/profit_trail.md](../../exits/profit_trail.md)

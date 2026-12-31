@@ -52,7 +52,7 @@ time.**
 > next action, the command, how to read its result, and where everything stands.
 > Then §18 (the design and its measurements) and §19 (G6).
 
-**Supersedes:** `autoresearch_trading_plan.md`'s freeze table (one row) and its
+**Supersedes:** `research_plan.md`'s freeze table (one row) and its
 locked decision #1 ("Toto2 is frozen; the agent never touches the model").
 **Unblocks:** `DAY_SESSION_PLAN.md` W9, deferred by the user on 2026-09-02 (§2.6)
 until this split lands.
@@ -400,7 +400,7 @@ S2  run.py trader injection (§2.1)                               -> verify: G2
 S3  real_data.py --strategy selector (§2.2)                      -> verify: G1  <- THE GATE
 S4  live build_trader + PINNED_FULLDAY + cli refusal (§2.3, §5)  -> verify: G4
 S5  docs pages for every new module (G5)                         -> verify: G5
-S6  autoresearch_trading_plan.md freeze-table row + forecaster_sha column (§2.4)
+S6  research_plan.md freeze-table row + forecaster_sha column (§2.4)
 --- everything above is single-deployment work and is fully specified -------------
 S7  PROBE: simultaneous logins (§7.3) + is the deal callback per-login (§7.2)
 S8  DECIDE: subaccounts (c) or a shared position broker (b) — §7.1
@@ -598,12 +598,12 @@ honest value, since those runs predate a mutable forecaster and are comparable
 with each other but not with what follows.
 
 **Done differently, by the user's decision (2026-09-02): refer to that file, but
-write the correction here.** `autoresearch_trading_plan.md` lives at the repo
+write the correction here.** `research_plan.md` lives at the repo
 root (`night/`), outside `forecast_eval/`, and is not editable from here. Rather
 than leave it silently stale, the current freeze line now lives in
 **[AUTORESEARCH_FREEZE.md](AUTORESEARCH_FREEZE.md)**, which states that it
 supersedes that file's freeze table and names exactly what no longer holds. The
-rest of `autoresearch_trading_plan.md` — loop mechanics, the Calmar objective,
+rest of `research_plan.md` — loop mechanics, the Calmar objective,
 the `n_trades >= 60` keep-gate, the environment notes — is unchanged and still
 governs.
 

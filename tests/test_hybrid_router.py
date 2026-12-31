@@ -2,7 +2,7 @@
 
 GPU-free: the forecasters here are fakes; `make_strategy` builds real Toto2
 forecasters but they load nothing until asked to forecast. The requirements
-these cases pin are R1-R6 of `autoresearch_trading_plan_hybrid_split07.md` Step 0.4.
+these cases pin are R1-R6 of `research_plan_hybrid_split07.md` Step 0.4.
 """
 from datetime import datetime
 
@@ -71,7 +71,7 @@ def test_session_of_handles_the_midnight_wrap_and_refuses_the_gap():
 
 def test_each_half_emits_with_its_own_band():
     # +0.0007 at prob 0.6 is inside day's reset band and outside night's reset band.
-    # The loop edits PARAMS (autoresearch_trading_plan_hybrid_split07.md), so the
+    # The loop edits PARAMS (research_plan_hybrid_split07.md), so the
     # reset knobs are pinned here as overrides instead of read from the committed
     # PARAMS: this test is about routing, not any iteration's band values.
     em = wiring.make_strategy(
@@ -133,7 +133,7 @@ def test_identical_halves_decide_exactly_as_one_emitter():
 
 def make_trader():
     execution = Execution()
-    # The loop edits PARAMS (autoresearch_trading_plan_hybrid_split07.md), so the
+    # The loop edits PARAMS (research_plan_hybrid_split07.md), so the
     # trader-level decision-path knobs are pinned here as overrides instead of
     # read from the committed PARAMS: these tests are about routing, not any
     # iteration's open-block window (the day half must be able to open at

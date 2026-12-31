@@ -5,7 +5,7 @@
 **Depends on:** [events.py](../../events.md), [night_half/phase.py](night_half/phase.md), [opener.py](opener.md), [router.py](router.md)   **Used by:** [strategy/hybrid/wiring.py](wiring.md)
 
 ## Responsibility
-The drawdown search (`autoresearch_trading_plan_hybrid_dd.md`) changes entries only. A refused
+The drawdown search (`research_plan_hybrid_dd.md`) changes entries only. A refused
 open becomes HOLD, which cancels the resting order and places nothing.
 
 ## Public surface

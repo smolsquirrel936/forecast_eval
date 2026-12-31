@@ -49,7 +49,7 @@ half whose session it is.
   sees only its own session's forecasts, so its trend filter holds only its own
   session's prices. For halves that forecast from different series, such as the
   ridge hybrid's day-bar and night-bar ridges; with one shared stream, keep `all`.
-- **Frozen during the loop** (`autoresearch_trading_plan_hybrid_split07.md`, "The freeze
+- **Frozen during the loop** (`research_plan_hybrid_split07.md`, "The freeze
   line"): an edit here moves both halves at once.
 
 ## Related

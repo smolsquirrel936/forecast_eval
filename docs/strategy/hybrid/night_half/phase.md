@@ -6,7 +6,7 @@
 
 ## Responsibility
 Copied verbatim from `autoresearch_night_fastdrop_1202:strategy/night/phase.py` (relative
-imports one level deeper) for the hybrid SL/TP search (`autoresearch_trading_plan_hybrid_sltp.md`),
+imports one level deeper) for the hybrid SL/TP search (`research_plan_hybrid_sltp.md`),
 so the night half can run night iter22's phase gate. Since 2026-12-03 the closes extend
 themselves, so live can trade on them. The night package's page,
 `docs/strategy/night/phase.md` on that branch, describes the module in full.

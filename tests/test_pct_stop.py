@@ -46,7 +46,7 @@ def _percent_stop_within(rule):
     # Tech: look through a session's exit composition to the shared percent
     #       stop nested inside it; a bare rule passes through unchanged.
     # Why:  DECLARED FREEZE-LINE EXCEPTION (fullday_rev_iter29,
-    #       autoresearch_trading_plan_fullday_reversal.md): fullday's kept
+    #       research_plan_fullday_reversal.md): fullday's kept
     #       break-even lock (fullday_rev_iter24/26) composes its EntryPercentStop
     #       into the package's AnyOf seam, so the wiring no longer returns the
     #       bare shared rule. The invariant these tests pin — the declared

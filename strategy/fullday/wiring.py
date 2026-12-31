@@ -34,7 +34,7 @@ Since LIVE_STRATEGY_ROUTING_PLAN D2 a live run builds from ``make_strategy``
 below, so an edit here is a live change. D1 removed ``live/cli.py``'s refusal of
 untuned configs; ``PINNED_FULLDAY`` still records itself unprovenanced.
 
-``fullday_rev_iter02`` (autoresearch_trading_plan_fullday_reversal.md, decision 2)
+``fullday_rev_iter02`` (research_plan_fullday_reversal.md, decision 2)
 added the package-declared ``entry_min_prob`` knob: the Trader skips an OPEN from
 flat whose signal strength falls below the floor it implies, while closes stay
 ungated. Its value here is 0.50 — the inert control, floor 0.0, byte-identical

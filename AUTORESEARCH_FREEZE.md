@@ -2,7 +2,7 @@
 
 **Superseded 2026-09-07. The freeze line now lives in the session plans themselves.**
 
-This file existed for one reason: `autoresearch_trading_plan.md` lives at the repo root
+This file existed for one reason: `research_plan.md` lives at the repo root
 (`night/`), outside `forecast_eval/`, and was not editable from here — so rather than leave
 its freeze table silently inverted, this file carried the correct line beside it.
 
@@ -11,10 +11,10 @@ each carries the freeze line in full:
 
 | session | plan |
 |---|---|
-| night | `../autoresearch_trading_plan_night.md` |
-| day | `../autoresearch_trading_plan_day.md` |
-| fullday | `../autoresearch_trading_plan_fullday.md` — its freeze line adds one exception: the pinned values in fullday's band test |
-| index | `../autoresearch_trading_plan.md` |
+| night | `../research_plan_night.md` |
+| day | `../research_plan_day.md` |
+| fullday | `../research_plan_fullday.md` — its freeze line adds one exception: the pinned values in fullday's band test |
+| index | `../research_plan.md` |
 
 *Updated 2026-09-15:* all three plans now share one format. After the 2026-09-14 reset, no
 session has a band sweep or any other step before `iter01`: in each one, `iter01` runs the

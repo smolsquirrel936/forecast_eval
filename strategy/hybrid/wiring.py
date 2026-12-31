@@ -20,7 +20,7 @@ after the closed trades' percent equity falls 15 % from its peak (``gates.py``).
 night bars a 4 % stop and a trail that arms at +7 % and gives back 4 %, tapering to
 3.2 % over the next 10 % of gain, over the best NIGHT price.
 
-**Where it comes from.** Plans ``autoresearch_trading_plan_hybrid_{ridge,sltp,dd,ddsltp}.md``;
+**Where it comes from.** Plans ``research_plan_hybrid_{ridge,sltp,dd,ddsltp}.md``;
 row ``hybrid_ddsltp_d2_none__n4_tr7`` on branch ``autoresearch_hybrid_ddsltp_1203``
 (``bc9301f``). Placed here by user decision, although its Train drawdown beat the
 baseline's on 9 of 15 schedules and the rule asked for 10. It replaced the Toto2
@@ -81,7 +81,7 @@ PARAMS: Dict[str, Any] = {
     "tp_arm_pct": None,
     "tp_giveback_frac": None,
     "tp_trail_pct": None,
-    # position-wide SL/TP (autoresearch_trading_plan_hybrid_sltp.md, user decision
+    # position-wide SL/TP (research_plan_hybrid_sltp.md, user decision
     # 3: one SL/TP on every bar, day and night, whichever half opened the lot):
     # the trail's taper (as exits/profit_trail.py), a percent stop from entry and
     # a fixed profit target (target.EntryPercentTarget). All off here; each is
@@ -90,7 +90,7 @@ PARAMS: Dict[str, Any] = {
     "tp_trail_span": None,
     "stop_pct": None,
     "tp_target_pct": None,
-    # which half's SL/TP guards a lot (autoresearch_trading_plan_hybrid_grid.md,
+    # which half's SL/TP guards a lot (research_plan_hybrid_grid.md,
     # user decision 1): "session" = the bar's session's half (router.RoutedExitRule,
     # as before); "opener" = the half that opened the lot, on every bar
     # (opener.OpenerRoutedExit).
@@ -126,7 +126,7 @@ PARAMS: Dict[str, Any] = {
     # Tech: 2 % from entry, checked on day bars whichever half opened the lot.
     # Why:  the day half had no exit of its own. Train drawdown is about level
     #       (-19.0 vs -19.3 %, open losses included); after Train it is -18.1 vs
-    #       -26.0 % (autoresearch_trading_plan_hybrid_ddsltp.md).
+    #       -26.0 % (research_plan_hybrid_ddsltp.md).
     "day_stop_pct": 0.02,
     "day_tp_arm_pct": None,
     "day_tp_giveback_frac": None,

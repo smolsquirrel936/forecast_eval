@@ -5,7 +5,7 @@
 **Depends on:** [events.py](../../events.md), [exits/base.py](../../exits/base.md), [router.py](router.md)   **Used by:** [strategy/hybrid/wiring.py](wiring.md)
 
 ## Responsibility
-The hybrid grid search (`autoresearch_trading_plan_hybrid_grid.md`) gives the day
+The hybrid grid search (`research_plan_hybrid_grid.md`) gives the day
 and night halves their own SL/TP. A half's SL/TP guards the lots that half opened,
 on day and night bars alike. `RoutedExitRule` routes by the bar's session instead.
 

@@ -1,4 +1,4 @@
-"""Hybrid SL/TP search setup (autoresearch_trading_plan_hybrid_sltp.md): the fixed target, the
+"""Hybrid SL/TP search setup (research_plan_hybrid_sltp.md): the fixed target, the
 position-wide stop / trail / target knobs, and night iter22's phase gate in the night half."""
 from datetime import datetime
 

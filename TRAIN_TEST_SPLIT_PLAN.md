@@ -355,7 +355,7 @@ Full suite green before and after:
 
 ## 7. Open — for you, outside this folder
 
-The three `../autoresearch_trading_plan_{night,day,fullday}.md` procedures and
+The three `../research_plan_{night,day,fullday}.md` procedures and
 their index live at the repo root and are **not** editable from here (CLAUDE.md;
 the reach was declined 2026-09-18). Nothing in this plan changes them, so
 **until the option is added there, every future iteration runs at the default

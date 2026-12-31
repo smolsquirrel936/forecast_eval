@@ -10,7 +10,7 @@ PER-SESSION COPY (STRATEGY_SPLIT_PLAN S1). Verbatim copy of
 changed. It is this package's to edit; the shared original is frozen and
 hash-guarded by ``tests/test_strategy_isolation.py``. Diverge freely here.
 
-DIVERGED (fullday_rev_iter02, autoresearch_trading_plan_fullday_reversal.md
+DIVERGED (fullday_rev_iter02, research_plan_fullday_reversal.md
 decision 2): ``on_signal`` gained an entry-only probability gate — from flat,
 a signal whose ``strength`` falls below the floor implied by ``entry_min_prob``
 submits nothing, while closes are never gated. At the default
@@ -90,7 +90,7 @@ class Trader:
         #       strength floor it implies on the emitter's conviction ramp,
         #       strength = (dir_prob - 0.5) / (full_confidence_prob - 0.5)
         #       clamped to [0, 1] (emitter.py §5).
-        # Why:  autoresearch_trading_plan_fullday_reversal.md decision 2 — the
+        # Why:  research_plan_fullday_reversal.md decision 2 — the
         #       gate lives here, after the emitter, because the emitter's trend
         #       filter stores a price only when a signal gets past its earlier
         #       gates; gating entries here leaves that stored state exactly what

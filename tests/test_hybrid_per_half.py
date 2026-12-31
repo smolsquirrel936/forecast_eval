@@ -1,4 +1,4 @@
-"""HYBRID's per-half modes (2026-11-26, `autoresearch_trading_plan_hybrid_ridge.md` Step 0c-main).
+"""HYBRID's per-half modes (2026-11-26, `research_plan_hybrid_ridge.md` Step 0c-main).
 
 Two switches, both off by default so every existing hybrid config runs unchanged:
 

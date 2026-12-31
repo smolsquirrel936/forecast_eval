@@ -95,7 +95,7 @@ RECHECK_GRACE = timedelta(seconds=20)
 #       open-6 min, `owner_cli.OWNER_RELOGIN_LEAD`) stays clear of all of them.
 # Tech: `hybrid` takes the fourth slot, 2 min later than the anchor (08:42:00 /
 #       14:57:00).
-# Why:  autoresearch_trading_plan_hybrid_split07.md "Going live" step 2. An
+# Why:  research_plan_hybrid_split07.md "Going live" step 2. An
 #       unlisted name gets slot 0, so hybrid would refresh in the same second as
 #       day. With four deployments the steady state is already 5 and each spike
 #       makes 6. MEASURED 2026-10-26 (`multi_deploy_probe --mode sessions

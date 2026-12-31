@@ -1,4 +1,4 @@
-"""HYBRID's open gates (``autoresearch_trading_plan_hybrid_dd.md``, 2026-12-03).
+"""HYBRID's open gates (``research_plan_hybrid_dd.md``, 2026-12-03).
 
 The drawdown search changes only which positions may be OPENED. Two kinds:
 
