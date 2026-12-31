@@ -57,6 +57,12 @@ stops counting as pending here — retired into `_retiring`, not dropped, so a
 late fill is still booked. [ioc_probe.py](../ioc_probe.md) is what will replace
 this assumption with a measurement.
 
+The deadline belongs to the current order: every non-IOC `submit` clears it.
+Until 2026-12-31 only the timeout cleared it, so an IOC resolved by a fill, or by
+the `Cancel`/`00` report shioaji 1.8.1 sends on expiry (measured 2026-12-31), left
+it set, and the next ROD was un-pended on its first `has_pending()` while it still
+rested at the venue.
+
 ## Order translation
 `OPEN → FuturesOCType.New`, `CLOSE → FuturesOCType.Cover` — **explicitly, never
 `Auto`.** The no-flip invariant is built on meaning what we said; `Auto` would

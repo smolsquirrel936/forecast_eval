@@ -265,12 +265,17 @@ class ShioajiBroker(Broker):
                     else sj.FuturesOCType.Cover),
             account=self.account,
         )
-        # Tech: an IOC gets a local deadline at submit time.
+        # Tech: an IOC gets a local deadline at submit time; every other order
+        #       clears it.
         # Why:  see `IOC_TTL_SECONDS` — the venue's expiry report is unmeasured,
         #       and a ladder blocked by a pending order that no longer exists is
-        #       inert while logging beautifully.
-        if rolling is not None:
-            self._ioc_deadline = time.monotonic() + IOC_TTL_SECONDS
+        #       inert while logging beautifully. Clearing is what keeps the
+        #       deadline the *current* order's: an IOC resolved by a fill or a
+        #       Cancel report (shioaji 1.8.1 sends one on expiry, measured
+        #       2026-12-31) left it set, and the next ROD was un-pended at once
+        #       while still resting at the venue.
+        self._ioc_deadline = (time.monotonic() + IOC_TTL_SECONDS
+                              if rolling is not None else None)
         trade = self.api.place_order(self.contract, fo)
         with self._lock:
             self._live = _Live(
