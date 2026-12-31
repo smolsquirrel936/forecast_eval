@@ -763,7 +763,7 @@ def test_price_and_pnl_charts_share_one_time_range(tmp_path):
     figs = sr.collect(out, log, NOW, processes=_procs(), hardware=HW, tz=UTC)["runs"][0]["performance"]["figs"]
     ranges = {k: [v["range"] for a, v in figs[k]["layout"].items() if a.startswith("xaxis")]
               for k in ("price", "equity")}
-    assert len(ranges["equity"]) == 2                     # both panels of the PnL chart
+    assert len(ranges["equity"]) == 1                     # one x axis under both panels (2026-12-31)
     assert {tuple(r) for rs in ranges.values() for r in rs} == {
         ("2026-09-30T15:00:00", "2026-09-30T15:04:00")}   # the price line's span
     # buy & hold runs from the first entry to the chart's end, past the last exit

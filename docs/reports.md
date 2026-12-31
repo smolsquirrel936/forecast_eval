@@ -36,6 +36,23 @@ A bundle without `capital` (older runs, live run directories) gets no panel
 rather than a percent of an invented base. `plot_equity_drawdown_*` take it as
 the `capital=` keyword; without it they draw the old two panels, so the live
 status page, which passes none, is unchanged.
+
+### One hover line across the panels, raw figures (since 2026-12-31)
+
+In the HTML equity chart (per-run report and live status page), hovering draws
+one vertical line through every panel, and each panel labels its own value
+there: strategy and buy & hold, drawdown in points, drawdown %. The date shows
+under the panel the mouse is in. plotly links hover (`hoversubplots="axis"`) and
+spans the spike (`spikemode="across"`) only over subplots on one x axis, so
+`_share_one_x_axis` moves every row of the `make_subplots` figure onto `xaxis`.
+`hoverdistance` is a large pixel count, not `-1`: plotly.js 3 drops the date
+label at `-1`.
+
+PnL values print as raw figures, not SI: hover `32,231.60` (`_POINTS_HOVER`),
+ticks `30,000` (`_POINTS_TICKS`), on the equity chart and on signal_vs_realized.
+The currency axes use `tickmode="auto"` without a grid: plotly's default for an
+overlaying axis, `"sync"`, put its ticks at float values (7,999,910.92521) that
+the SI format used to hide. User request 2026-12-31.
 - **price_fills** — price (real ticks if `--data` given, else reconstructed from
   fills) with green ▲ BUY / red ▼ SELL markers.
 - **signal_vs_realized** — the frictionless signal curve overlaid on realized PnL;
