@@ -160,6 +160,12 @@ class ShioajiBroker(Broker):
         self._retiring: List[_Live] = []
         self._seen_deals: Set[Tuple[Any, Any]] = set()
         self.anomalies: List[str] = []
+        # Tech: True while `submit` is inside `place_order`; callbacks arriving
+        #       then are held in `_held`, in arrival order.
+        # Why:  the venue can report before `place_order` returns, when the order
+        #       is not yet matchable — see `submit`.
+        self._placing = False
+        self._held: List[Tuple[Any, Dict[str, Any]]] = []
 
         # Tech: every contract code that counts as "ours" — the object's own
         #       `code`, its `target_code` if present, and any code learned from a
@@ -276,32 +282,49 @@ class ShioajiBroker(Broker):
         #       while still resting at the venue.
         self._ioc_deadline = (time.monotonic() + IOC_TTL_SECONDS
                               if rolling is not None else None)
-        trade = self.api.place_order(self.contract, fo)
+        # Tech: hold every order callback that arrives while `place_order` is in
+        #       flight, and dispatch them once the order is registered — also
+        #       when placement raises.
+        # Why:  MEASURED 2026-12-31 (ioc_probe, shioaji 1.8.1): an IOC's Cancel
+        #       report arrived before `place_order` returned. Until `_live` is
+        #       set no callback can match the order, so a Cancel was dropped and
+        #       a fill would have halted the loop as a "deal for an unknown
+        #       order" although it was ours. `finally` keeps the hold from ever
+        #       outliving the call: a stuck hold would swallow every later fill.
         with self._lock:
-            self._live = _Live(
-                order=order,
-                trade=trade,
-                order_id=_dig(trade, "order", "id"),
-                ordno=_dig(trade, "order", "ordno") or None,
-                current_at_placement=current_price,
-            )
-        if self.recorder is not None:
-            self.recorder.record(
-                "broker_submit", side=order.side, limit_price=order.limit_price,
-                sent_price=price, quantity=order.quantity, intent=order.intent,
-                # Tech: read the time-in-force back off the order object that was
-                #       actually sent, never from a second expression.
-                # Why:  it *was* a duplicated conditional, and when the sent value
-                #       changed IOC→ROD the log kept saying IOC. A trail that
-                #       describes an order the venue never received is worse than
-                #       no trail: it is the input to every later diagnosis, and it
-                #       cost one here before being caught.
-                urgent=urgent,
-                rolling_ticks=rolling,
-                order_type=str(getattr(fo.order_type, "value", fo.order_type)),
-                current_at_placement=current_price,
-                order_id=self._live.order_id if self._live else None,
-            )
+            self._placing = True
+        try:
+            trade = self.api.place_order(self.contract, fo)
+            with self._lock:
+                self._live = _Live(
+                    order=order,
+                    trade=trade,
+                    order_id=_dig(trade, "order", "id"),
+                    ordno=_dig(trade, "order", "ordno") or None,
+                    current_at_placement=current_price,
+                )
+            if self.recorder is not None:
+                self.recorder.record(
+                    "broker_submit", side=order.side,
+                    limit_price=order.limit_price, sent_price=price,
+                    quantity=order.quantity, intent=order.intent,
+                    # Tech: read the time-in-force back off the order object
+                    #       that was actually sent, never from a second
+                    #       expression.
+                    # Why:  it *was* a duplicated conditional, and when the sent
+                    #       value changed IOC→ROD the log kept saying IOC. A trail
+                    #       that describes an order the venue never received is
+                    #       worse than no trail: it is the input to every later
+                    #       diagnosis, and it cost one here before being caught.
+                    urgent=urgent,
+                    rolling_ticks=rolling,
+                    order_type=str(getattr(fo.order_type, "value",
+                                           fo.order_type)),
+                    current_at_placement=current_price,
+                    order_id=self._live.order_id if self._live else None,
+                )
+        finally:
+            self._release_held_callbacks()
 
     @contextmanager
     def urgent(self):
@@ -492,6 +515,32 @@ class ShioajiBroker(Broker):
     # ---- callback handling (Shioaji's thread) ------------------------------
 
     def _on_order_state(self, state: Any, msg: Dict[str, Any]) -> None:
+        # Tech: hold the callback while a placement is in flight, otherwise
+        #       dispatch it at once.
+        # Why:  see `submit` — the order it may belong to is not matchable yet.
+        with self._lock:
+            if self._placing:
+                self._held.append((state, msg))
+                return
+        self._dispatch(state, msg)
+
+    def _release_held_callbacks(self) -> None:
+        # Tech: dispatch held callbacks in arrival order, batch by batch, and
+        #       end the hold only once the list is empty — under the lock.
+        # Why:  ending the hold before the list drains would let a callback that
+        #       arrives meanwhile be dispatched ahead of older held ones; a Cancel
+        #       handled before its own order's New, or a deal before the New that
+        #       teaches `ordno`, is the reordering this exists to prevent.
+        while True:
+            with self._lock:
+                if not self._held:
+                    self._placing = False
+                    return
+                batch, self._held = self._held, []
+            for state, msg in batch:
+                self._dispatch(state, msg)
+
+    def _dispatch(self, state: Any, msg: Dict[str, Any]) -> None:
         # Tech: dispatch on the callback's state name; anything unrecognised is an
         #       anomaly rather than a no-op.
         # Why:  matching on the enum *name* (`FuturesOrder` / `FuturesDeal`) is what

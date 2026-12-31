@@ -48,7 +48,10 @@ venue never **pushes** an expiry; whether `trade.status` shows one after
 1.7.6 was never probed, so whether the SDK or the paper venue changed is unknown.
 `_handle_order` already retires an order on `Cancel`/`00`, so the timeout is now
 a backstop. It exposed a stale-deadline bug, fixed the same day: see
-[broker/shioaji.md](broker/shioaji.md).
+[broker/shioaji.md](broker/shioaji.md). A second run (10:39) matched, 3/3, and in
+one attempt `place_order` itself returned `Cancelled`: the report beat the call.
+The adapter now holds such callbacks (same page). The timeout stays: it is what
+retires an IOC whose report never comes.
 
 ## Running it
 **It must run inside a trading session.** Off-hours the venue *rejects* an order
