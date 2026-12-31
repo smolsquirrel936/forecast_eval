@@ -721,3 +721,63 @@ def test_a_rod_after_a_resolved_ioc_never_times_out(resolved_by, monkeypatch):
     monkeypatch.setattr(mod.time, "monotonic", lambda: later)
     assert b.has_pending() is True
     assert b._live is rod and rod not in b._retiring
+
+
+def _report_during_placement(api, *reports):
+    """Make `place_order` fire callbacks before it returns, as the venue did on
+    2026-12-31 (ioc_probe, shioaji 1.8.1: an IOC came back already Cancelled)."""
+    place = api.place_order
+
+    def placing(contract, order, **kw):
+        trade = place(contract, order, **kw)
+        for report in reports:
+            report(trade)
+        return trade
+    api.place_order = placing
+
+
+def test_a_fill_reported_before_place_order_returns_is_booked():
+    """Unmatched, it was a 'deal for an unknown order' — a halt over our own
+    fill."""
+    api, b, rails = _broker()
+    _report_during_placement(
+        api,
+        lambda t: api.emit_order(trade=t, ordno="N0001"),
+        lambda t: api.emit_deal(trade=t, ordno="N0001"),
+    )
+    with b.rolling(5):
+        b.submit(_buy(), current_price=17500.0)
+    assert [f.quantity for f in b.poll_fills(MARKET)] == [1]
+    assert b.anomalies == []
+    assert b.has_pending() is False
+
+
+def test_a_cancel_reported_before_place_order_returns_retires_the_ioc():
+    """Unmatched, the Cancel was dropped and only the local timeout retired
+    the IOC."""
+    api, b, _rails = _broker()
+    _report_during_placement(
+        api,
+        lambda t: api.emit_order(trade=t, ordno="N0001"),
+        lambda t: api.emit_order(trade=t, ordno="N0001", op_type="Cancel"),
+    )
+    with b.rolling(5):
+        b.submit(_buy(), current_price=17500.0)
+    assert b.has_pending() is False            # well inside the IOC deadline
+    assert b._live is None and b._retiring == []
+    assert b.anomalies == []
+
+
+def test_callbacks_held_through_a_failed_placement_are_still_dispatched():
+    """A deal for an order whose placement raised is a fill nobody registered —
+    it must still surface, and the hold must end so later fills are seen."""
+    api, b, rails = _broker()
+
+    def deal_then_fail(contract, order, **kw):
+        api.emit_deal(trade_id="ghost", ordno="N0009")
+        raise RuntimeError("place_order failed")
+    api.place_order = deal_then_fail
+    with pytest.raises(RuntimeError):
+        b.submit(_buy(), current_price=17500.0)
+    assert any("unknown order" in a for a in b.anomalies)
+    assert b._placing is False and b._held == []

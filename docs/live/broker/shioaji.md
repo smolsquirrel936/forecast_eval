@@ -63,6 +63,14 @@ the `Cancel`/`00` report shioaji 1.8.1 sends on expiry (measured 2026-12-31), le
 it set, and the next ROD was un-pended on its first `has_pending()` while it still
 rested at the venue.
 
+**Callbacks that beat `place_order` are held, not dropped.** On 2026-12-31 an
+IOC's `Cancel` report arrived before `place_order` returned. The order is
+registered only once the call returns, so such a report matched nothing: a
+`Cancel` was lost (the timeout covered it), and a fill would have halted the loop
+as a "deal for an unknown order". Since then every callback that arrives while a
+placement is in flight is held and dispatched in arrival order once the order is
+registered, also when placement raises.
+
 ## Order translation
 `OPEN → FuturesOCType.New`, `CLOSE → FuturesOCType.Cover` — **explicitly, never
 `Auto`.** The no-flip invariant is built on meaning what we said; `Auto` would
