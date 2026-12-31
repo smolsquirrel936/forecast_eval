@@ -695,3 +695,29 @@ def test_an_ordinary_rod_order_never_times_out():
     b.submit(_buy(), current_price=17500.0)
     assert b._ioc_deadline is None
     assert b.has_pending() is True
+
+
+@pytest.mark.parametrize("resolved_by", ["cancel_report", "fill"])
+def test_a_rod_after_a_resolved_ioc_never_times_out(resolved_by, monkeypatch):
+    """An IOC resolved by the venue — a fill, or the Cancel report shioaji 1.8.1
+    sends on expiry (measured 2026-12-31) — never reaches the timeout that used
+    to clear its deadline. Left set, it un-pended the next ROD on the first
+    `has_pending()` while that ROD still rested at the venue."""
+    import forecast_eval.live.broker.shioaji as mod
+    api, b, _rails = _broker()
+    with b.rolling(5):
+        b.submit(_buy(), current_price=17500.0)
+    trade = api.trades[-1]
+    api.emit_order(trade=trade, ordno="N0001")
+    if resolved_by == "cancel_report":
+        api.emit_order(trade=trade, ordno="N0001", op_type="Cancel")
+    else:
+        api.emit_deal(trade=trade, ordno="N0001")
+    assert b.has_pending() is False
+
+    b.submit(_buy(price=17490.0), current_price=17500.0)     # an ordinary ROD
+    rod = b._live
+    later = mod.time.monotonic() + 10.0                     # past any IOC TTL
+    monkeypatch.setattr(mod.time, "monotonic", lambda: later)
+    assert b.has_pending() is True
+    assert b._live is rod and rod not in b._retiring

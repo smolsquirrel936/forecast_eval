@@ -42,6 +42,14 @@ is load-bearing, and the ladder is unchanged
 venue never **pushes** an expiry; whether `trade.status` shows one after
 `update_status()` is untested and unused.
 
+## Re-measured — 2026-12-31, day session, shioaji 1.8.1
+**The answer changed: an expired IOC now reports.** Each of 3/3 attempts got the
+`New`/`00` ack (0.08–0.37 s) and then a `Cancel`/`00` (0.10–0.61 s after submit).
+1.7.6 was never probed, so whether the SDK or the paper venue changed is unknown.
+`_handle_order` already retires an order on `Cancel`/`00`, so the timeout is now
+a backstop. It exposed a stale-deadline bug, fixed the same day: see
+[broker/shioaji.md](broker/shioaji.md).
+
 ## Running it
 **It must run inside a trading session.** Off-hours the venue *rejects* an order
 rather than expiring it, and "rejected because the market is closed" is a
