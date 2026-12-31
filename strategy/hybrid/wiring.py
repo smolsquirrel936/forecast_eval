@@ -14,7 +14,7 @@ Timestral-209M (``hybrid/timestral.py``, copied from live fullday's adapter on
 iter14's frame. Until then both were Toto2-1B at context 3008 with horizon and
 stride 30; ``day_forecaster`` / ``night_forecaster`` = ``toto2`` with the old
 checkpoint and context still builds that. There is no ``results_hybrid.tsv``
-row yet; ``iter01`` of ``autoresearch_trading_plan_hybrid_split07.md`` — this
+row yet; ``iter01`` of ``research_plan_hybrid_split07.md`` — this
 package unedited, on branch ``autoresearch_split_0.7_hybrid`` — sets the first
 best.
 
@@ -81,7 +81,7 @@ PARAMS: Dict[str, Any] = {
     # which forecasts each half's emitter sees (router.RoutedEmitter, 2026-11-26):
     # 'all' = every forecast, so its trend filter follows the continuous stream;
     # 'own' = only its own session's, for halves that forecast from different
-    # series (autoresearch_trading_plan_hybrid_ridge.md decision 3).
+    # series (research_plan_hybrid_ridge.md decision 3).
     "day_emitter_feed": "all",
     "night_emitter_feed": "all",
     # unprefixed CLI knobs with no meaning here — must stay None

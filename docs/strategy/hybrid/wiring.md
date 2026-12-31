@@ -39,7 +39,7 @@ half's Forecaster, SignalEmitter, Trader and optional percent stop from its
   live fullday iter14's frame); before that Toto2-1B, context 3008, horizon and
   stride 30, which `day_forecaster` / `night_forecaster` = `toto2` with the old
   checkpoint and context still builds. The search is
-  `autoresearch_trading_plan_hybrid_split07.md` (repo root): one joint search over
+  `research_plan_hybrid_split07.md` (repo root): one joint search over
   both halves, one half per iteration.
 - **Registered for live** (2026-10-27) as `PINNED_HYBRID` in `live/config.py`:
   named package `hybrid`, file slug `hybrid` (never fullday's `day_night`). Live

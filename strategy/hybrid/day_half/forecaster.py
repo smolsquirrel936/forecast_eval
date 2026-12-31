@@ -2,7 +2,7 @@
 
 Copied from ``main:strategy/day/forecaster.py`` (the DAYNIGHT_TOTO2_RESET_PLAN
 reset, ``20767bb``) with only the relative-import depth changed. It is this
-half's to edit in its own iterations of ``autoresearch_trading_plan_hybrid_split07.md``; the
+half's to edit in its own iterations of ``research_plan_hybrid_split07.md``; the
 other half and the router never import it except through ``hybrid/wiring.py``.
 
 It is a thin construction over a forecaster class it does not own: the

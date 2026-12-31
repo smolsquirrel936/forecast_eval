@@ -68,7 +68,7 @@ def test_internal_doc_links_resolve():
     """DOCS_PLAN prescribes this check and gives the snippet; running it by hand
     is exactly the habit that let two pages go missing."""
     import re
-    known_broken = {"strategy/wiring.md -> ../../autoresearch_trading_plan.md"}
+    known_broken = {"strategy/wiring.md -> ../../research_plan.md"}
     broken = []
     for page in sorted(DOCS.rglob("*.md")):
         for match in re.finditer(r"\[[^\]]+\]\(([^)]+)\)",

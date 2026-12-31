@@ -451,7 +451,7 @@ PINNED_FULLDAY = LiveConfig(
 # Tech: the HYBRID deployment -- the DAY half trades the DAY session and the
 #       NIGHT half the NIGHT session, one position between them. It names its
 #       package and its file slug, because fullday also trades DAY+NIGHT.
-# Why:  autoresearch_trading_plan_hybrid_split07.md "Going live" step 1. Never
+# Why:  research_plan_hybrid_split07.md "Going live" step 1. Never
 #       slug `day_night`: that is fullday's ledger, bar cache and wire. On
 #       `main` the package is Step 0 (the reset day and night settings,
 #       `eaaad1d`), untuned; a live branch that adopts a loop result restates

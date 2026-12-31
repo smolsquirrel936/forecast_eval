@@ -130,7 +130,7 @@ print('BROKEN:', bad if bad else 'none')
 
 48 markdown files: the hub, this plan, 44 module pages, `test_toto2.md`, and the
 consolidated `tests.md`. All internal links resolve except one pre-existing
-breakage in `strategy/wiring.md` (`../../autoresearch_trading_plan.md` — the file
+breakage in `strategy/wiring.md` (`../../research_plan.md` — the file
 sits at the repo root, so the link needs one more `../`); left as found. Empty
 `__init__.py` package markers are intentionally undocumented. (`main.py`, a
 91-byte print stub that the reference tree `Z:\test-autoresearch` does not

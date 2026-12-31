@@ -88,4 +88,4 @@ counts even when the old bytes are already imported.
   `tests/test_strategy_isolation.py` run on a machine without a GPU.
 
 ## Related
-[strategy/base.py](base.md) · [strategy/threshold.py](threshold.md) · [real_data.py](../real_data.md) · [run.py](../run.md) · [STRATEGY_SPLIT_PLAN.md](../../STRATEGY_SPLIT_PLAN.md) · [autoresearch_trading_plan.md](../../autoresearch_trading_plan.md)
+[strategy/base.py](base.md) · [strategy/threshold.py](threshold.md) · [real_data.py](../real_data.md) · [run.py](../run.md) · [STRATEGY_SPLIT_PLAN.md](../../STRATEGY_SPLIT_PLAN.md) · [research_plan.md](../../research_plan.md)
