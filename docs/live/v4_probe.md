@@ -7,6 +7,7 @@
 ```powershell
 uv run --no-sync python -m forecast_eval.live.v4_probe                # passive, cannot fill
 uv run --no-sync python -m forecast_eval.live.v4_probe --allow-fill   # round trip
+uv run --no-sync python -m forecast_eval.live.v4_probe --ioc          # roll leg, cannot fill
 ```
 
 ## Responsibility
@@ -26,6 +27,15 @@ measurement. This places the order deliberately.
 |---|---|---|
 | default (passive) | submit → order callback → cancel → the "neither filled" gap path | **none** — the limit cannot fill |
 | `--allow-fill` | additionally: deal callback, dedup, `FillEvent`, slippage, the urgent close | one lot, for seconds |
+| `--ioc` (2026-12-31) | the roll ladder's order: LMT + IOC through `rolling()`, its expiry report, then a ROD held past `IOC_TTL_SECONDS` | **none** — both orders 500 points below |
+
+`--ioc` exits **0** when the venue's report retires the IOC inside the timeout and
+the ROD after it stays pending, **3** when only the timeout retired the IOC (the
+venue stopped reporting expiries, or the report was lost), and **1** on a fill or
+a ROD that stopped counting as pending. It is the on-demand check of both
+2026-12-31 fixes in [broker/shioaji.md](broker/shioaji.md), which otherwise run
+only during a roll. Before them it exited 3: a `Cancel` that beat `place_order`
+was dropped.
 
 `--allow-fill` is the only way to reach the components most likely to be wrong,
 because none of them runs without a real fill. It closes through the **urgent**
