@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Mapping, Optional
@@ -138,6 +139,51 @@ def _add_vline_split(fig, split_ts, **kwargs) -> None:
         annotation_font_color=_SPLIT_COLOR, annotation_font_size=11,
         **kwargs,
     )
+
+
+# Tech: d3 formats for PnL values in the interactive charts: hover as 32,231.60,
+#       axis ticks as 30,000 (thousands separator, no SI suffix).
+# Why:  plotly's default shows 32232 as "32.232k"; the user wants the raw figure
+#       (2026-12-31). Ticks fall on round values, so they skip the two decimals.
+_POINTS_HOVER = "%{y:,.2f}"
+_POINTS_TICKS = ","
+_HOVER_ANY_DISTANCE = 100_000   # pixels: wider than any chart, so hover reaches any point
+
+
+def _share_one_x_axis(fig: "go.Figure") -> "go.Figure":
+    # Tech: return a copy of a stacked make_subplots figure with every trace, y
+    #       axis anchor and x-referenced shape or annotation on the top x axis "x",
+    #       which takes the bottom row's settings and anchor (so the dates stay
+    #       under the bottom row); the other x axes are gone. Call it after the
+    #       last row=/col= update: the copy has no subplot grid.
+    # Why:  plotly's hoversubplots="axis" and spikemode="across" reach only the
+    #       subplots on one x axis, and shared_xaxes=True makes a matched axis per
+    #       row instead. A new figure, because make_subplots' grid recreates a
+    #       removed axis on the next update_xaxes (the status page calls one);
+    #       built from the trace objects, not to_dict(), which packs numpy data as
+    #       base64. The y axes keep their names (yaxis, yaxis3, yaxis5).
+    lay = fig.layout.to_plotly_json()
+    extra = sorted((k for k in lay if re.fullmatch(r"xaxis\d+", k)), key=lambda k: int(k[5:]))
+    if not extra:
+        return fig
+    ids = {"x" + k[5:] for k in extra}
+    merged = {**lay["xaxis"], **lay[extra[-1]]}          # the bottom row's axis wins
+    merged.pop("matches", None)
+    merged.pop("showticklabels", None)
+    lay["xaxis"] = merged
+    for k in extra:
+        del lay[k]
+    for k, v in lay.items():
+        if re.fullmatch(r"yaxis\d*", k) and v.get("anchor") in ids:
+            v["anchor"] = "x"
+    for item in list(lay.get("shapes", [])) + list(lay.get("annotations", [])):
+        head, _, tail = item.get("xref", "").partition(" ")   # "x2 domain" keeps " domain"
+        if head in ids:
+            item["xref"] = "x" + (" " + tail if tail else "")
+    for t in fig.data:
+        if t.xaxis in ids:
+            t.xaxis = "x"
+    return go.Figure(data=list(fig.data), layout=lay)
 
 
 def _equity_series(trades: pd.DataFrame) -> pd.DataFrame:
@@ -395,11 +441,13 @@ def plot_equity_drawdown_plotly(
         fig.add_trace(go.Scatter(
             x=eq["timestamp"], y=eq["equity"], mode="lines",
             name="strategy", line=dict(color="#1f77b4", width=2),
+            hovertemplate=_POINTS_HOVER,
         ), row=1, col=1, secondary_y=False)
         if not bh.empty:
             fig.add_trace(go.Scatter(
                 x=bh["timestamp"], y=bh["cum_bh_pnl_points"], mode="lines",
                 name="buy & hold", line=dict(color="#7f7f7f", width=1.5, dash="dash"),
+                hovertemplate=_POINTS_HOVER,
             ), row=1, col=1, secondary_y=False)
         fig.add_trace(go.Scatter(
             x=eq["timestamp"], y=eq["equity"] * point_value, mode="lines",
@@ -416,6 +464,7 @@ def plot_equity_drawdown_plotly(
             x=eq["timestamp"], y=eq["drawdown"], mode="lines",
             name="drawdown", fill="tozeroy", showlegend=False,
             line=dict(color="#d62728", width=1),
+            hovertemplate=_POINTS_HOVER,
         ), row=2, col=1, secondary_y=False)
         fig.add_trace(go.Scatter(
             x=eq["timestamp"], y=eq["drawdown"] * point_value, mode="lines",
@@ -463,6 +512,18 @@ def plot_equity_drawdown_plotly(
     fig.update_yaxes(title_text=f"currency @ {point_value:g}", row=1, col=1, secondary_y=True)
     fig.update_yaxes(title_text="points", row=2, col=1, secondary_y=False)
     fig.update_yaxes(title_text=f"currency @ {point_value:g}", row=2, col=1, secondary_y=True)
+    # Tech: points and currency ticks as raw numbers with thousands separators; the
+    #       currency axes pick their own ticks ("auto") and draw no grid.
+    # Why:  plotly's default shortens them to SI ("30k", "6M"); the user wants the
+    #       raw figure (2026-12-31), like the hover values (_POINTS_HOVER). An
+    #       overlaying axis defaults to tickmode "sync", which puts its ticks at the
+    #       points grid's positions as float values (7,999,910.92521); the SI format
+    #       hid that by rounding. The range is an exact rescale, so auto ticks are
+    #       round and true; the points grid stays the only grid.
+    for row in (1, 2):
+        fig.update_yaxes(tickformat=_POINTS_TICKS, row=row, col=1, secondary_y=False)
+        fig.update_yaxes(tickformat=_POINTS_TICKS, tickmode="auto", showgrid=False,
+                         row=row, col=1, secondary_y=True)
     # Tech: the boundary on both stacked panels, captioned only on the top one.
     # Why:  same reason as the PNG twin — the panels share an x-axis and read as
     #       one chart, so the rule must cross both, and one caption is enough.
@@ -477,6 +538,21 @@ def plot_equity_drawdown_plotly(
                           line_color=_SPLIT_COLOR, row=3, col=1)
     fig.update_layout(height=660 if with_pct else 520, showlegend=not bh.empty,
                       margin=dict(t=40, l=60, r=70, b=40))
+    # Tech: put every row on one x axis, then hover in "x" mode across all the
+    #       subplots on it, with no hover cutoff, and draw a spike line "across".
+    # Why:  the user wants one vertical line through every panel that follows the
+    #       mouse, with each panel labelling its own value there (2026-12-31).
+    #       plotly links the panels' hover (hoversubplots="axis") and spans the
+    #       spike over all of them only for subplots on the *same* x axis, and
+    #       make_subplots gives each row its own matched one. A hoverdistance
+    #       wider than any chart keeps a label on the strategy curve, which has
+    #       points only at exits; not -1 ("no limit"), which plotly.js 3 does not
+    #       apply to the date label under the axis, so the date would vanish.
+    fig = _share_one_x_axis(fig)
+    fig.update_layout(hovermode="x", hoversubplots="axis",
+                      hoverdistance=_HOVER_ANY_DISTANCE, spikedistance=-1)
+    fig.layout.xaxis.update(showspikes=True, spikemode="across", spikethickness=1,
+                            spikecolor="#555555", spikedash="solid")
 
     # Tech: when buy & hold is present, add a button group that toggles its trace —
     #       the masks must cover *every* trace (incl. the two invisible currency
@@ -709,18 +785,23 @@ def plot_signal_vs_realized_plotly(
             x=sig_curve["timestamp"], y=sig_curve["cum_signal_pnl_points"],
             mode="lines", name="signal PnL (frictionless)",
             line=dict(color="#1f77b4", width=2),
+            hovertemplate="%{x}<br>" + _POINTS_HOVER,
         ))
     if not real.empty:
         fig.add_trace(go.Scatter(
             x=real["timestamp"], y=real["cum_realized_pnl_points"],
             mode="lines", name="realized PnL",
             line=dict(color="#d62728", width=2),
+            hovertemplate="%{x}<br>" + _POINTS_HOVER,
         ))
     _add_vline_split(fig, split_ts)
+    # Tech: hover and ticks print the raw figure (_POINTS_HOVER / _POINTS_TICKS).
+    # Why:  same request as the equity chart (2026-12-31): no "32.232k".
     fig.update_layout(
         height=460,
         title="Signal vs. realized PnL — gap = execution + cost drag",
         xaxis_title="time", yaxis_title="cumulative points",
+        yaxis_tickformat=_POINTS_TICKS,
         margin=dict(t=50, l=60, r=20, b=40),
     )
     return fig

@@ -397,6 +397,64 @@ def test_plotly_toggle_masks_still_cover_the_percent_row():
     assert off == [bh_idx]
 
 
+# -------- one hover line across the panels, raw figures (2026-12-31) ---------
+
+@pytestmark_plotly
+@pytest.mark.parametrize("capital", [None, CAP])
+def test_plotly_every_row_sits_on_one_x_axis(capital):
+    """hoversubplots="axis" and the "across" spike reach only subplots on the same
+    x axis; a matched axis per row (make_subplots' shared_xaxes) breaks both."""
+    fig = plot_equity_drawdown_plotly(_trades([10.0, -5.0, 3.0]), ticks=_ticks(range(100, 200)),
+                                      point_value=PV, capital=capital,
+                                      split_ts=pd.Timestamp("2024-01-02 09:30"))
+    lay = fig.to_dict()["layout"]
+    assert [k for k in lay if k.startswith("xaxis")] == ["xaxis"]
+    assert {t.xaxis or "x" for t in fig.data} == {"x"}
+    assert {v["anchor"] for k, v in lay.items() if k.startswith("yaxis")} == {"x"}
+    assert {s["xref"] for s in lay["shapes"]} == {"x"}     # the split line on every row
+    assert len(lay["shapes"]) == (3 if capital else 2)
+    bottom = "y5" if capital else "y3"
+    assert lay["xaxis"]["anchor"] == bottom                 # dates under the bottom row
+    assert lay["xaxis"].get("showticklabels", True) is not False
+
+
+@pytestmark_plotly
+def test_plotly_hover_draws_one_line_and_a_label_per_row():
+    fig = plot_equity_drawdown_plotly(_trades([10.0, -5.0, 3.0]), ticks=_ticks(range(100, 200)),
+                                      point_value=PV, capital=CAP)
+    assert fig.layout.hovermode == "x"
+    assert fig.layout.hoversubplots == "axis"
+    # strategy points are sparse; not -1, which drops the date label in plotly.js 3
+    assert fig.layout.hoverdistance >= 10_000
+    assert fig.layout.xaxis.showspikes is True
+    assert fig.layout.xaxis.spikemode == "across"
+
+
+@pytestmark_plotly
+def test_plotly_equity_prints_raw_figures_not_si():
+    """32232 must read 32,232.00 on hover and ticks 30,000, not 32.232k / 30k."""
+    fig = plot_equity_drawdown_plotly(_trades([10.0, -5.0, 3.0]), ticks=_ticks(range(100, 200)),
+                                      point_value=PV, capital=CAP)
+    by_name = {t.name: t for t in fig.data}
+    for name in ("strategy", "buy & hold", "drawdown"):
+        assert by_name[name].hovertemplate == "%{y:,.2f}", name
+    for axis in ("yaxis", "yaxis2", "yaxis3", "yaxis4"):
+        assert fig.layout[axis].tickformat == ",", axis
+    for axis in ("yaxis2", "yaxis4"):       # "sync" would print 7,999,910.92521
+        assert fig.layout[axis].tickmode == "auto", axis
+
+
+@pytestmark_plotly
+def test_plotly_signal_vs_realized_prints_raw_figures():
+    from forecast_eval.reports import plot_signal_vs_realized_plotly
+    trades = _trades([10.0, -5.0, 3.0])
+    signals = pd.DataFrame({"timestamp": trades["exit_ts"], "direction": ["BUY", "SELL", "BUY"],
+                            "price": [100.0, 110.0, 105.0]})
+    fig = plot_signal_vs_realized_plotly(signals, trades)
+    assert fig.layout.yaxis.tickformat == ","
+    assert fig.data and all(t.hovertemplate.endswith("%{y:,.2f}") for t in fig.data)
+
+
 # -------- HTML summary sections ----------------------------------------------
 
 def test_summary_renders_trade_analysis_under_the_trading_block():
