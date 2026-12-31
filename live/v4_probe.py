@@ -25,12 +25,20 @@ shadow's slippage comparison — because none of them runs without a real fill. 
 holds one lot for seconds, verifies flat at the end, and reports loudly and with
 a non-zero exit if it fails to close.
 
+**`--ioc` — a roll leg.** An unfillable BUY sent the way the roll ladder sends
+one, LMT + IOC through `ShioajiBroker.rolling()`, then an ordinary passive ROD.
+It checks that the venue's expiry report retires the IOC before the local
+`IOC_TTL_SECONDS` timeout, and that the ROD after it stays pending past that
+timeout. Both were fixed on 2026-12-31 and neither runs outside a roll otherwise.
+Zero exposure: both orders sit 500 points below the market.
+
 Safety is structural, matching `v72_probe`: quantity is fixed at 1, the passive
 limit floors (so the tick snap can only move it further away), the close runs in
 a `finally` with a second attempt, and the closing position is printed.
 
     uv run --no-sync python -m forecast_eval.live.v4_probe                # passive
     uv run --no-sync python -m forecast_eval.live.v4_probe --allow-fill   # round trip
+    uv run --no-sync python -m forecast_eval.live.v4_probe --ioc          # roll leg
 """
 from __future__ import annotations
 
@@ -46,12 +54,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from forecast_eval.events import MarketEvent, OrderEvent        # noqa: E402
 from forecast_eval.live.broker.shadow import ShadowBroker       # noqa: E402
-from forecast_eval.live.broker.shioaji import ShioajiBroker     # noqa: E402
+from forecast_eval.live.broker.shioaji import (                 # noqa: E402
+    IOC_TTL_SECONDS, ShioajiBroker,
+)
 from forecast_eval.live.config import PINNED                    # noqa: E402
 from forecast_eval.live.contracts import resolve_txf            # noqa: E402
 from forecast_eval.live.recorder import Recorder                # noqa: E402
 
 PASSIVE_OFFSET_POINTS = 500.0
+# Tech: how long `--ioc` listens for a stray fill after each of its orders.
+# Why:  neither order can fill, so this only has to be long enough for a fill
+#       that should not exist to show up; a constant so tests can shorten it.
+IOC_SETTLE_SECONDS = 2.0
 
 
 def passive_limit(reference: float, offset: float = PASSIVE_OFFSET_POINTS,
@@ -166,10 +180,15 @@ def _drain(broker: ShadowBroker, price: float, *, seconds: float,
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--contract", default="TXFR1")
-    ap.add_argument("--allow-fill", action="store_true",
-                    help="Place a MARKETABLE order and close it again. Holds one "
-                         "lot for seconds; the only way to exercise the deal "
-                         "callback, dedup and the slippage comparison.")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--allow-fill", action="store_true",
+                      help="Place a MARKETABLE order and close it again. Holds "
+                           "one lot for seconds; the only way to exercise the "
+                           "deal callback, dedup and the slippage comparison.")
+    mode.add_argument("--ioc", action="store_true",
+                      help="Send an unfillable roll-leg IOC, then a passive ROD. "
+                           "Checks the IOC is retired by the venue's report and "
+                           "the ROD stays pending past the IOC timeout.")
     ap.add_argument("--price", type=float, default=None,
                     help="Reference price override when snapshots are empty")
     ap.add_argument("--wait-seconds", type=float, default=20.0,
@@ -193,7 +212,8 @@ def main(argv=None) -> int:
     out = args.out or Path("outputs") / f"v4probe_{datetime.now():%Y%m%d_%H%M%S}"
     out.mkdir(parents=True, exist_ok=True)
     recorder = Recorder(out / "session.jsonl", simulation=True,
-                        meta={"probe": "v4", "allow_fill": args.allow_fill})
+                        meta={"probe": "v4", "allow_fill": args.allow_fill,
+                              "ioc": args.ioc})
 
     import shioaji as sj
     api = sj.Shioaji(simulation=True)
@@ -226,6 +246,8 @@ def main(argv=None) -> int:
 
         if args.allow_fill:
             exit_code = _round_trip(broker, live, reference, cfg, args)
+        elif args.ioc:
+            exit_code = _ioc(broker, live, reference, cfg)
         else:
             exit_code = _passive(broker, reference, cfg, args)
 
@@ -292,6 +314,74 @@ def _passive(broker: ShadowBroker, reference: float, cfg: Any, args: Any) -> int
 
     print(f"  position after: {broker.broker_position()!r}")
     return 0
+
+
+def _ioc(broker: ShadowBroker, live: Any, reference: float, cfg: Any) -> int:
+    # Tech: send an unfillable BUY as a roll leg (LMT + IOC, zero ticks through),
+    #       time how long `has_pending()` stays True, then send an ordinary
+    #       passive ROD and check it is still pending after the IOC timeout.
+    #       Exit 0 = both hold, 3 = the IOC was retired only by the timeout,
+    #       1 = a fill or a ROD that stopped counting as pending.
+    # Why:  the roll ladder is the only path that sends IOC, and it runs once a
+    #       month. Both 2026-12-31 fixes live on it — the IOC's expiry report
+    #       (which can beat `place_order`) and the stale deadline that un-pended
+    #       the next ROD — so this drives them on demand. The clock starts
+    #       *before* the submit and the deadline is set inside it, so a
+    #       `has_pending()` that goes False in under `IOC_TTL_SECONDS` can only
+    #       have been the report, never the timeout.
+    limit = passive_limit(reference, tick_size=cfg.tick_size)
+    print(f"\n[ioc] BUY 1 IOC @ {limit} ({reference - limit:.0f} below market), "
+          f"sent as a roll leg")
+    if limit >= reference:
+        print("ABORT: the limit is not below the market.", file=sys.stderr)
+        return 1
+
+    start = time.monotonic()
+    with live.rolling(0):
+        broker.submit(OrderEvent(datetime.now(), "BUY", limit, "OPEN",
+                                 quantity=1), current_price=reference)
+    while broker.has_pending() and time.monotonic() - start < IOC_TTL_SECONDS:
+        time.sleep(0.02)
+    took = time.monotonic() - start
+    reported = took < IOC_TTL_SECONDS
+    if reported:
+        print(f"  retired by the venue's report after {took:.3f} s "
+              f"(timeout is {IOC_TTL_SECONDS:.0f} s)")
+    else:
+        print(f"  NOT retired by a report: has_pending stayed True for "
+              f"{IOC_TTL_SECONDS:.0f} s and only the timeout released it")
+    if _drain(broker, reference, seconds=IOC_SETTLE_SECONDS, label="ioc",
+              api=live_api_of(broker), limit=limit):
+        print("UNEXPECTED: an unfillable IOC filled.", file=sys.stderr)
+        return 1
+
+    # Tech: an ordinary ROD right after the IOC, held past the IOC timeout.
+    # Why:  before the fix the IOC's deadline outlived it, and this ROD was
+    #       un-pended on its first `has_pending()` while it still rested.
+    print(f"\n[ioc] then BUY 1 ROD @ {limit} — must stay pending past "
+          f"{IOC_TTL_SECONDS:.0f} s")
+    pending = False
+    try:
+        broker.submit(OrderEvent(datetime.now(), "BUY", limit, "OPEN",
+                                 quantity=1), current_price=reference)
+        time.sleep(IOC_TTL_SECONDS + 0.5)
+        pending = broker.has_pending()
+        print(f"  has_pending after {IOC_TTL_SECONDS + 0.5:.1f} s: {pending}")
+    finally:
+        broker.cancel()
+        print("  cancel requested")
+        fills = _drain(broker, reference, seconds=IOC_SETTLE_SECONDS,
+                       label="post-cancel", api=live_api_of(broker))
+
+    print(f"  position after: {broker.broker_position()!r}")
+    if fills:
+        print("UNEXPECTED: an unfillable ROD filled.", file=sys.stderr)
+        return 1
+    if not pending:
+        print("FAIL: the ROD stopped counting as pending while it rested.",
+              file=sys.stderr)
+        return 1
+    return 0 if reported else 3
 
 
 def _round_trip(broker: ShadowBroker, live: Any, reference: float,
