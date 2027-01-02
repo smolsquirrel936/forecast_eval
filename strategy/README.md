@@ -13,7 +13,7 @@ places orders on.** `live/config.py` holds only the provenance record.
 
 | | |
 |---|---|
-| Forecaster | Toto2-1B (`Datadog/Toto-2.0-1B`), context 3008 bars, horizon 30 bars — except night (price ridge, since 11-09), fullday (Timestral-209M, since 11-19) and hybrid (two price ridges, since 12-03) |
+| Forecaster | Toto2-1B (`Datadog/Toto-2.0-1B`), context 3008 bars, horizon 30 bars — except night (Timestral-209M, since 2027-01-02), fullday (Timestral-209M, since 11-19) and hybrid (two price ridges, since 12-03) |
 | Emitter | `ThresholdEmitter`, trend filter + path momentum on, `full_confidence_prob` 0.9 (hybrid: one per half, behind a router) |
 | Trader | limit orders at `aggression_ticks` 0, `max_position` 1, no-flip, no pyramiding |
 | Exit rule | `EntryPercentStop` (`exits/pct_stop.py`) at each package's `stop_pct` — closes when the price moves `entry_price × stop_pct` against the position, checked every tick, filled at the next print. Otherwise positions close only on an opposite signal. Hybrid routes one per half (`RoutedExitRule`) |
@@ -51,91 +51,54 @@ places orders on.** `live/config.py` holds only the provenance record.
   and 5.1186 are the same strategy scored on different windows; neither is a
   forecast of the other.
 
-## Night — `night_iter30` + price ridge (since 2026-11-09)
+## Night — Timestral `night_split_iter28` + hold28_cool28 + trail + stop (since 2027-01-02)
 
 | Knob | Value |
 |---|---|
-| forecaster | **price ridge** (`ridge.py`, weights `ridge_h1140.json`) since 2026-11-09; Toto2-1B before |
-| `horizon_bars` / `context_length` | **1140** / **3421** (Toto2: 30 / 3008) |
-| band | buy **+0.00044** / sell **−0.00044** (Toto2: ±0.0004) |
-| `min_prob` | **0.6** |
-| `min_trend_ticks` | **10** — the emitter's class default in this package (shared default 3) |
-| `stride_bars` | **15** |
+| forecaster | **Timestral-209M** (`forecaster.py`), context **4096**, horizon **120** |
+| `stride_bars` | **30** |
+| band | buy **+0.00018** / sell **−0.00018** |
+| `min_prob` | **0.5** |
+| emitter filters | `min_trend_ticks` 3, `short_window` 3, trend filter and path momentum on (class defaults, declared in `PARAMS`) |
 | sides | long and short |
-| `stop_pct` | **0.05** (since 2026-10-18, `bb7a602`) |
-| take-profit trail | arm **0.07** / trail **0.04**, tapering to **0.032** at +17 % max gain (`tp_trail_min_pct` 0.032, `tp_trail_span` 0.10), since 2026-11-16 |
+| `min_hold_signals` / `loss_cooldown_signals` | **28** / **28** forecasts (14 h of night bars each) |
+| `stop_pct` | **0.05** |
+| take-profit trail | arm **0.07** / trail **0.03**, no taper |
 
-- **Tapered take-profit trail, adopted 2026-11-16 (user decision, `bb52957`).**
-  Measured on branch `autoresearch_night_tptrail_1116`
-  (`NIGHT_TPTRAIL_POSTMORTEM.md`, `night_tptrail_report_20261116.html`): 15
-  schedules, Train 70 / Test 30, vs no trail. Arm 0.07 / trail 0.04 adds
-  +2 497 whole-history on average (+835 without the 2025-04-07 week; Train
-  +264) and passes all seven pass rules compared there; the taper adds +192
-  more. Most of the gain is the 2025-04-07 short, which every schedule trades.
-  The taper code (`exits/profit_trail.py`) was cherry-picked here without a
-  merge (`0d8c0f5`); `main` does not have it.
-- **Price ridge, adopted 2026-11-09 (user decision).** Built and measured on
-  branch `strategy_test_1108_ridge` (`f0c74e9`, deleted 2026-11-15); `ridge.py` is that branch's
-  file. It predicts the next 1140 night bars' log return from the tape's own
-  60/300/1140/3420-bar log returns and 1140-bar volatility, with weights fitted
-  on bars whose target ends by 2024-01-18 03:35 and frozen (no refit). Emitter,
-  trader and stop are `night_iter30`'s; with no `prob_up`, `min_prob` 0.6 is
-  inert. The band was chosen on schedule p00 by matching Toto2's Train trade
-  count (238 vs 246), not by P&L. Every forecast schedule was run over the whole
-  tape (`summary.md`, kept in `output_backup/strategy_test_1108_ridge/`; the run
-  folders were deleted 2026-11-15). Median of 15:
-  - net **+25 713** (Toto2 +7 472), positive on **15 of 15** schedules (Toto2
-    13), worst schedule +21 993 (Toto2 −2 618): the schedule luck is gone;
-  - Train (ridge in sample) +5 689; 2024-01-18 → 2026-08-21 +11 512 (out of
-    sample for the ridge; Toto2's +12 374 there is in sample); after 2026-08-21
-    **+8 976 on 15 of 15** (Toto2 −6 471, 1 of 15; buy-and-hold −5 868);
-  - median max drawdown −13 256 (Toto2 −10 774), Calmar 1.94 (Toto2 0.87).
-
-  **Caveats:** the post-08-21 holdout is short (about 26 trades). It still
-  trails buy-and-hold over the whole tape (+28 905) and is long ~87 % of the
-  time, so part of the edge is TXF's drift. The stop was tuned with Toto2 and
-  not re-tuned. This branch's backtest (`--strategy night --warmup-bars 6000`,
-  no overrides) reproduces the test branch's p00 run trade for trade: 482
-  trades, net +28 427.3.
-- **Source:** `autoresearch_night_1004` @ `4cbc1e6`. `strategy/night/` is copied
-  from that commit file for file; the branch forked from this branch at
-  `887bc5d`. Replaced `night_iter10` (`autoresearch_night_0918` @ `6159a4c`,
-  long-only, Calmar 6.5793) on 2026-10-05.
-- **Score:** Calmar **7.2974**, 376 trades, net +29 107 points, max drawdown
-  −3 989, on the **whole** night eval window (warmup 6000; the unsplit loop —
-  there is no held-out tail).
-- **Rationale (the keeps, in order):**
-
-  | iter | change | Calmar |
-  |---|---|---|
-  | 01 | baseline — `PINNED`'s old settings (±0.00045, `min_prob` 0.5, stride 30) | 1.1731 (310 trades) |
-  | 02 | `min_prob` 0.5 → 0.6 | 3.0996 |
-  | 05 | `min_trend_ticks` 3 → 10 (emitter default) — the trend filter demands a real early→late move | 4.0294 |
-  | 13 | stride 30 → 15 — a new forecast stream, not like-for-like | 5.5250 |
-  | 30 | band ±0.00045 → ±0.0004 | 7.2974 |
-
-  Discarded along the way: long-only (iter26, 4.0624 — dropping shorts raised
-  the drawdown; two-sided shorts were acting as fast exits from longs), stride
-  10, horizon 15 and 60, context 1504, a time stop and two fixed stop-losses,
-  and a quantile fan gate.
-- **Stop:** `stop_pct` 0.05, from the width comparison in
-  `output_backup/outputs_20261027/stopcmp_20261018_145644` (whole window, warmup 6000): Calmar
-  **9.1078**, 381 trades, net +30 271, max drawdown −3 324, 11 firings in the
-  tape. The other widths: none 7.2974, 0.03 7.0854, 0.07 8.8814, 0.10 5.6650;
-  0.20 and wider never fire (max MAE 16.83 %). 0.07 beside it also beats no
-  stop, so 0.05 is not an isolated point. The stop's history on this branch:
-  0.20 (`9a29ae4`, inert) → 0.10 (`260a033`, 2026-10-12) → 0.05 (`bb7a602`,
-  2026-10-18). At 0.10 its one firing sold the 2024-08-05 gap at −15 % and
-  widened the drawdown to −5 083.
-- **Live source record:** `PINNED` has `source_commit`/`source_calmar` `None`
-  (the row is in `autoresearch_night_1004`'s `results_night.tsv`, not
-  `results.tsv`); the banner prints `UNTUNED calmar=nan` and `source_note` names
-  the commit.
-- **Mid-soak swap.** Night's soak (`soak_20260929_082008_180784`) ran
-  `night_iter10` until this change. Its earlier run folders record the old
-  `strategy_sha`, which `live/status_report.py` shows as differing from the
-  package on disk. The stop adoptions changed `strategy_sha` again, for night
-  and fullday on 2026-10-12 and 2026-10-18 and for day on 2026-10-12.
+- **Adopted 2027-01-02 (user decision), replacing the price ridge of
+  2026-11-09**, which the user dropped without a backup (its files, tests and
+  docs are deleted; git history keeps them).
+- **Sources.** Forecaster, emitter and band: `night_split_iter28` (`39bf39c`,
+  branch `autoresearch_split_0.7_night_timestral_1230`); `forecaster.py` and
+  `emitter.py` are that commit's files unchanged. Trader gates, trail and stop:
+  the iter28 drawdown study (branch `autoresearch_night_iter28_dd_1231`,
+  `outputs/night_iter28_dd_1231/SUMMARY.md`). Only the two trader gates used
+  were ported; the study's failed gates were not.
+- **Evidence** (15 stride schedules, front-only night tape, Train to
+  2024-02-28 01:30, medians; changes are medians of per-schedule changes):
+  - hold28_cool28 vs iter28 alone: Train Calmar 3.5 → 4.8, Test MTM DD −13 151
+    → −10 703 points.
+  - trail 7 %/3 % vs none: the one Train-neutral cell of 14 (Calmar +0.0, 9/15);
+    Test MTM DD % +7.7 (13/15), Test return +23.9 % (12/15).
+  - stop 5 % vs none (on the trail): Train-neutral (fires ~3 times per Train
+    schedule); Test DD % +3.2 (9/15), return +10.2 % (10/15); 1-3 % lose Train.
+  - Levels with all three: Train Calmar 5.2, Train return 79 %, Test MTM DD
+    −28 % / −9 078 points, Test return 76 %.
+- **Caveats.** The Test period was seen while choosing the trail and the stop,
+  and iter28's own search had already spent it, so nothing here is out of
+  sample. Most of the trail's Test gain is the 2026 rally. Live starts its
+  30-bar forecast schedule at its first live bar, so expect the 15-schedule
+  median, not any one schedule.
+- **Port check:** `--strategy night --warmup-bars 5813 --train-bars 1332082`
+  with no `--param` on this branch reproduces the study's p00 run byte for byte
+  (trades, fills, signals).
+- **Live notes.** Night loads Timestral on the GPU again (VRAM not measured
+  for this context; the VRAM check is skipped, as for fullday, because it is
+  not Toto2). The warm-up default is 32
+  calendar days (4096 + 30 × 500 bars). A held lot at restart needs the
+  trail's `best_price` (`exit_state_night.json` or `--exit-state`); the hold and
+  cooldown counters are in memory only, so a restart restarts a held lot's
+  28-forecast hold and clears a cooldown.
 
 ## Fullday — `fullday_split_iter14` (since 2026-11-19)
 
@@ -310,17 +273,16 @@ half manages it (`strategy/hybrid/router.py`). It replaced the Toto2 hybrid
 
 ## Cautions
 
-1. **The Calmars are not comparable.** Day, fullday and hybrid are train-70 %
-   figures; night's is whole-window. Different windows, different tapes.
+1. **The Calmars are not comparable.** Day, fullday, hybrid and night are
+   train-70 % figures, but on different tapes and cuts (night: 15-schedule
+   medians on the front-only tape, Train to 2024-02-28).
 2. **Day's and fullday's held-out 30 % has never been scored**
    (TRAIN_TEST_SPLIT_PLAN §4.4). This simtrade is their first out-of-sample
    exposure. Hybrid's later window (2025-09 on) was read several times.
-3. **Night was tuned and scored on the same bars** — every bar the Calmar covers
-   was seen by the search that chose the settings. Five keeps out of thirty
-   tries is how overfitting looks, and nothing here rules it out.
-4. **Night trades both sides** since `night_iter30` (it was long-only under
-   `night_iter10`). Its shorts lost points on their own in the search (−3 338 on
-   iter13) but cutting them cost more drawdown than it saved.
+3. **Night's held-out 30 % is spent.** iter28's loop read it (its best Train
+   cell reversed there), and the drawdown study chose the trail and the stop
+   with it visible. Nothing in night's numbers is out of sample.
+4. **Night trades both sides**, as it has since `night_iter30`.
 5. **Fullday's probability gate is nearly idle at 0.50.** It still rejects a
    signal whose own direction has probability under one half (`emitter.py:180`),
    but moving 0.55 → 0.50 left the trade count at 134 — the loop's "gate
@@ -340,15 +302,13 @@ half manages it (`strategy/hybrid/router.py`). It replaced the Toto2 hybrid
 9. **Data allowance.** Five logins subscribe the same tick stream; what that
    costs against the 500 MiB/day allowance is unmeasured (§18.13). The owner
    warns below 50 MB but does not stop.
-10. **Night's banner is accurate again** (`night_iter30`). `LiveConfig.describe()`
-    prints `trend=` from the emitter's signature default and one `band=±x`;
-    under `night_iter10` that read `trend=3.0 band=±0.00065` against a stack
-    trading 12 and +0.00065 / −0.00045. iter30 keeps `min_trend_ticks` in the
-    emitter's default (10.0) and has a symmetric band, so the banner now matches
-    what trades. `min_trend_ticks` is still absent from `params.json`.
-11. **Fullday's and night's warm-ups are shorter.** At stride 15 the defaults
-    are 13 calendar days for fullday and 18 for night (day 84; night was 30 at
-    stride 30). Priming needs 3 non-HOLD signals in the window; if
+10. **Night's banner is accurate.** `LiveConfig.describe()` prints the run's
+    resolved knobs; since 2027-01-02 it reads `ckpt=mistralai/Timestral-209M
+    ctx=4096 stride=30 horizon=120 band=±0.00018 min_prob=0.5 trend=3.0`, and
+    the four emitter filters are in `PARAMS` and `params.json`. It does not
+    print the hold/cooldown gates, the stop or the trail.
+11. **Warm-up lengths.** The defaults are 13 calendar days for fullday, 32 for
+    night (context 4096 + stride 30 × 500, since 2027-01-02) and 84 for day. Priming needs 3 non-HOLD signals in the window; if
     either stops with `emitter priming incomplete`, re-run it with
     `--warmup-days 30`. It refuses before trading, so a retry is safe.
 12. **Re-logins and the 5-connection cap.** Shioaji allows 5 connections per

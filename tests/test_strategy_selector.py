@@ -120,13 +120,12 @@ def test_a_deployment_reads_its_band_from_its_own_package():
     day = wiring.params(PINNED_DAY.strategy_package)
     assert night["buy_threshold"] != day["buy_threshold"]
     assert night["min_prob"] != day["min_prob"]
-    # ...and since 2026-11-09 the forecasters differ too: day keeps Toto2-1B,
-    # night runs the price ridge (no checkpoint, a 3421-bar history window for
-    # its 3420-bar lookback, its 1140-bar target as the horizon).
+    # ...and the forecasters differ too: day keeps Toto2-1B, night runs
+    # Timestral-209M since 2027-01-02 (the price ridge 2026-11-09 .. 2027-01-02).
     assert day["checkpoint"] == "Datadog/Toto-2.0-1B"
     assert (day["context_length"], day["horizon_bars"]) == (3008, 30)
-    assert night["checkpoint"] is None
-    assert (night["context_length"], night["horizon_bars"]) == (3421, 1140)
+    assert night["checkpoint"] == "mistralai/Timestral-209M"
+    assert (night["context_length"], night["horizon_bars"]) == (4096, 120)
 
 
 def test_an_explicit_flag_beats_the_strategy_at_its_own_default_value():

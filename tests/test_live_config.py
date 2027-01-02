@@ -185,11 +185,11 @@ def test_thresholds_and_min_prob_match_the_recorded_command():
     assert _flag(cmd, "--min-prob") == pytest.approx(_params(PINNED)["min_prob"])
 
 
-def test_night_loads_no_model_since_the_ridge():
-    """Night's forecaster is the price ridge since 2026-11-09 (it was Toto2-1B):
-    frozen weights, no checkpoint. A checkpoint here would claim a model the
-    deployment never loads, on the banner and in the session artifacts."""
-    assert _params(PINNED)["checkpoint"] is None
+def test_night_loads_timestral_since_2027_01_02():
+    """Night's forecaster is Timestral-209M since 2027-01-02 (night_split_iter28);
+    it was the price ridge (no checkpoint) from 2026-11-09 and Toto2-1B before.
+    The banner and the session artifacts must name the model live loads."""
+    assert _params(PINNED)["checkpoint"] == "mistralai/Timestral-209M"
 
 
 def test_session_is_night_matching_the_tuned_dataset():
@@ -206,10 +206,10 @@ def test_risk_shape_matches_the_backtest():
 
 
 def test_cadence_and_context_match_the_tuned_run():
-    # the ridge (2026-11-09): live history = its 3420-bar lookback + 1, horizon = its target
-    assert _params(PINNED)["context_length"] == 3421
-    assert _params(PINNED)["stride_bars"] == 15   # night_iter13, kept by iter30 and the ridge
-    assert _params(PINNED)["horizon_bars"] == 1140
+    # night_split_iter28 (2027-01-02): Timestral context 4096, horizon 120, stride 30
+    assert _params(PINNED)["context_length"] == 4096
+    assert _params(PINNED)["stride_bars"] == 30
+    assert _params(PINNED)["horizon_bars"] == 120
 
 
 # ---- live and the backtest build the SAME objects --------------------------
@@ -304,10 +304,10 @@ def test_warmup_days_default_is_policy_derived_not_a_flat_constant():
     silent about it: at DAY's 300 bars/session it reaches only 109 boundaries,
     expected ~4 non-HOLD samples against the 3-sample floor `_check_primed`
     refuses below. Reproduces the pinned run's own numbers exactly."""
-    # SIMTRADE_0929 night_iter30: NIGHT's stride is 15, so its default is 18
-    # (3008 + 15*500 bars), not the old 30 -- the derivation following the
-    # package is the point of D2.
-    assert PINNED.warmup_days_default() == 18
+    # SIMTRADE_0929 night iter28 (2027-01-02): 4096 + 30*500 = 19096 bars, at
+    # 840 bars/session 22.7 trading days -> 32 calendar days -- the derivation
+    # following the package is the point of D2.
+    assert PINNED.warmup_days_default() == 32
     # The cadence comes from the DAY package (3008 / 30), so DAY still
     # reproduces the plan's own number.
     day_cfg = LiveConfig(
@@ -342,7 +342,7 @@ def test_describe_carries_provenance_for_the_log_banner():
     else:
         # SIMTRADE_0929: an unprovenanced pin must say so, not print None.
         assert "UNTUNED" in text and "calmar=nan" in text
-    assert "ckpt=None" in text   # the ridge loads no model (2026-11-09)
+    assert "ckpt=mistralai/Timestral-209M" in text   # since 2027-01-02
     assert "NIGHT" in text
 
 

@@ -759,9 +759,28 @@ that branch only.
 | Deployment | Source (since) | Notable |
 |---|---|---|
 | day | `day_split_iter02` (09-29) | band ±0.001, `min_prob` 0.65, stride 30, stop 0.10 |
-| night | `night_iter30` (10-05; launched as `night_iter10`) + price ridge (11-09) | ridge forecaster (horizon 1140, history 3421 bars), band ±0.00044, `min_prob` 0.6 (inert), two-sided, stride 15, stop 0.05 |
+| night | Timestral `night_split_iter28` + hold28_cool28 + trail + stop (2027-01-02; before: price ridge 11-09, `night_iter30` 10-05, `night_iter10` at launch) | Timestral-209M (GPU), ctx 4096, horizon 120, stride 30, band ±0.00018, `min_prob` 0.5, two-sided; min hold 28 / loss cooldown 28 forecasts; stop 0.05; trail 0.07 / 0.03 |
 | fullday | `fullday_split_iter14` (11-19; launched as `fullday_split_iter07`, then `fullday_rev_iter34` 10-27) | Timestral-209M, ctx 2048, horizon/stride 5, band ±0.001, `min_prob` 0.65, trend filter off; passive entries 1 tick, rest 3 forecasts; night-only opens; 5-bar exit; no stop |
 | hybrid | `hybrid_ddsltp_d2_none__n4_tr7` (12-03, **not yet started**; the Toto2 `hybrid_split_iter22` ran from 10-27 to 11-21) | one price ridge per half (CPU), stride 15; day ±0.0002, night ±0.0006; phase gates on opens, 15 % / 40-day loss pause (in memory); stop 0.02 on day bars, 0.04 on night bars, night trail 0.07 / 0.04 taper |
+
+**2027-01-02: night's strategy is replaced (user decision).** The price ridge
+gives way to Timestral `night_split_iter28` with the iter28 drawdown study's
+minimum hold and loss cooldown (28 forecasts each), a 5 % stop and a 7 %/3 %
+trail (`strategy/README.md`, "Night"). The ridge was dropped without a backup.
+Day, fullday and hybrid (including hybrid's night half) are untouched.
+
+- **It takes effect at night's next start.** Night's ledger was flat at its last
+  fill (2026-12-24 00:22), so there is no held lot to adopt.
+- **Night needs the GPU again** (Timestral). The VRAM check is skipped for it,
+  as for fullday, so check free VRAM by hand before the first start beside day
+  and fullday.
+- **Warm-up grows to 32 calendar days** (4096 + 30 × 500 bars). The banner shows
+  `ckpt=mistralai/Timestral-209M ctx=4096 stride=30 horizon=120 band=±0.00018`;
+  anything else means the old package.
+- **The hold and cooldown counters are not saved.** A restart with a held lot
+  starts its 28-forecast minimum hold again; the stop and the trail still act.
+  The trail's `best_price` resumes from `exit_state_night.json` as before.
+- **Rollback:** revert the adoption commit.
 
 **2026-12-03: hybrid's strategy is replaced (user decision).** The Toto2 hybrid
 gives way to `hybrid_ddsltp_d2_none__n4_tr7` (`strategy/README.md`, "Hybrid"). Hybrid is flat and

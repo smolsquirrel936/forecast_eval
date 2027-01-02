@@ -527,8 +527,8 @@ def test_warmup_days_default_follows_the_selected_config_not_pinned():
     been read, so a baked `default=PINNED.warmup_days_default()` is always
     NIGHT's 30. A DAY run inheriting 30 reaches ~109 emitter boundaries and about
     4 non-HOLD samples against `_check_primed`'s floor of 3. (NIGHT's own default
-    is 18 since night_iter30 moved its stride to 15.)"""
-    for argv, expected in ([], 18), (["--config", "day"], 84):
+    is 32 since 2027-01-02: Timestral context 4096 + stride 30 x 500.)"""
+    for argv, expected in ([], 32), (["--config", "day"], 84):
         args = cli.build_parser().parse_args(argv)
         # unresolved at parse time -- that is the point
         assert args.warmup_days is None

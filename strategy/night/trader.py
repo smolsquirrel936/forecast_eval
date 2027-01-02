@@ -16,6 +16,11 @@ roll's re-open restores the closed position's entry (price, bar, time) instead
 of stamping a fresh one — the carry ``strategy/fullday/trader.py`` added for
 the same reason. The backtest never enters the hook (its spliced tape has no
 rolls), so every recorded run is unchanged.
+
+DIVERGED (2027-01-02): ``min_hold_signals`` and ``loss_cooldown_signals``, the
+two gates of the night iter28 drawdown study's hold28_cool28 (branch
+``autoresearch_night_iter28_dd_1231``), ported alone; the study's other gates
+failed and were left behind.
 """
 from contextlib import contextmanager
 from datetime import datetime
@@ -37,6 +42,8 @@ class Trader:
         aggression_ticks: int = 3,
         max_position: int = 1,
         max_aggression_ticks: Optional[int] = None,
+        min_hold_signals: int = 0,
+        loss_cooldown_signals: int = 0,
     ):
         # Tech: hold the execution handle and order-placement parameters, and
         #       initialize position/entry tracking to flat.
@@ -57,6 +64,18 @@ class Trader:
         self.aggression_ticks = aggression_ticks
         self.max_position = max_position
         self.max_aggression_ticks = max_aggression_ticks
+        # Tech: two forecast-counted gates on signal-driven orders, both off at 0.
+        #       min_hold_signals: a signal cannot close a position until this many
+        #       forecasts have passed since its entry fill; loss_cooldown_signals:
+        #       no signal opens for this many forecasts after a losing close.
+        # Why:  night iter28 drawdown study (hold28_cool28, 2027-01-02): holds
+        #       under a day lose in both splits and the edge is multi-day holds.
+        #       ExitRule closes (stop, trail) bypass both gates, so the stop still
+        #       protects a position inside its minimum hold.
+        self.min_hold_signals = min_hold_signals
+        self.loss_cooldown_signals = loss_cooldown_signals
+        self._signals_in_trade = 0
+        self._cooldown_left = 0
         self.position = 0  # signed contracts; +long / -short
         self.entry_price: float = 0.0
         self.entry_bar_idx: int = -1
@@ -118,6 +137,23 @@ class Trader:
         #       outlive the forecast that produced it.
         self.execution.cancel()
         self._roll_reopen = False           # the cancel took any roll re-open with it
+
+        # Tech: advance the per-forecast counters before any decision, HOLD
+        #       included; then drop a BUY/SELL that the cooldown or the minimum
+        #       hold blocks.
+        # Why:  both gates count forecasts, and on_signal runs once per forecast.
+        #       Only a closing signal is held back by min_hold_signals; a
+        #       same-side signal while in position is a no-op anyway (§4.2).
+        if self.position != 0:
+            self._signals_in_trade += 1
+        elif self._cooldown_left > 0:
+            self._cooldown_left -= 1
+            if direction != "HOLD":
+                return None
+        closing = (self.position > 0 and direction == "SELL") or (
+            self.position < 0 and direction == "BUY")
+        if closing and self._signals_in_trade <= self.min_hold_signals:
+            return None
 
         # Tech: HOLD means "do nothing further" after the cancel above.
         # Why:  HOLD is a real decision (stand aside), not a no-op — its cancel is
@@ -254,9 +290,20 @@ class Trader:
                 self.entry_price = fill_price
                 self.entry_bar_idx = bar_idx
                 self.entry_timestamp = timestamp
+                # Tech: the minimum hold counts from a real entry fill only.
+                # Why:  a roll's re-open carries the position on, as the spliced
+                #       backtest tape does; restarting the count there would block
+                #       closes for min_hold_signals more forecasts after each roll.
+                self._signals_in_trade = 0
             self._roll_reopen = False
             self._closed_entry = None
         elif new == 0:
+            # Tech: a close at a worse price than the entry arms the cooldown.
+            # Why:  loss_cooldown_signals (see __init__); price loss only, fees
+            #       ignored. A roll's close never arms it (the re-open follows).
+            loss = (fill_price - self.entry_price) * (1 if prev > 0 else -1) < 0
+            if loss and not self._rolling:
+                self._cooldown_left = self.loss_cooldown_signals
             # Tech: keep the closing position's entry before clearing it.
             # Why:  if this flatten is a roll's close, the re-open restores it
             #       (above). A strategy exit leaves it unused: only a roll's

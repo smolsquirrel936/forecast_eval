@@ -1,128 +1,89 @@
 """NIGHT's strategy wiring — the ``PINNED`` configuration.
 
-**Forecaster: the price ridge since 2026-11-09 (user decision).** ``ridge.py``
-with the frozen weights in ``ridge_h1140.json`` replaced Toto2; the band is
-±0.00044 and ``horizon_bars`` 1140, everything else is ``night_iter30``'s.
-Measured on branch ``strategy_test_1108_ridge`` over every forecast schedule
-(``outputs/strategy_test_1108_ridge/``, ``strategy/README.md``). The
-provenance notes below describe the Toto2 configuration it replaced.
+**Timestral iter28 + hold28_cool28 + trail 7 %/3 % + stop 5 % since 2027-01-02
+(user decision).** It replaced the price ridge (2026-11-09 .. 2027-01-02),
+dropped without a backup by the user. Sources:
 
-Provenance of the knobs below: ``results.tsv`` commit ``4282d33``, re-measured
-on the rebuilt night tape (TAPE_REBUILD T5, 2026-09-01) over
-``TXF_RPT_minute_night.csv`` at warmup 538 790 — the loop's own window — but at
-**fee 0.00015**, the harness default at the time; it is 0.0002 now.
-
-**No Calmar carries out of that row** (DAYNIGHT_TOTO2_RESET_PLAN §6 Q4): an
-inherited high one would block the loop's progress, so ``results_night.tsv``
-starts empty and ``iter01`` — this package unedited, at the current fee — sets
-the first best. The row's own figures stay in ``results.tsv`` and in
-``live/config.py:PINNED``'s ``source_commit``/``source_calmar``, which
-``tests/test_live_config.py`` asserts against each other.
+- forecaster, emitter and band: ``night_split_iter28`` (``39bf39c``, branch
+  ``autoresearch_split_0.7_night_timestral_1230``): Timestral-209M, context
+  4096, horizon 120, stride 30, band ±0.00018. ``forecaster.py`` and
+  ``emitter.py`` are that commit's files unchanged.
+- trader gates, trail and stop: the iter28 drawdown study (branch
+  ``autoresearch_night_iter28_dd_1231``, ``outputs/night_iter28_dd_1231/
+  SUMMARY.md`` rounds 1, 10 and 11), 15 stride schedules, front-only night
+  tape, Train to 2024-02-28 01:30. ``min_hold_signals`` 28 and
+  ``loss_cooldown_signals`` 28 (hold28_cool28), a trail arming at +7 % with
+  a 3 % trail (Train-neutral, Test DD % better on 13/15), and a 5 % stop
+  (Train-neutral, best of 1-10 % on Test). The Test period was seen while
+  choosing the trail and the stop, so it does not confirm them.
 
 The knobs live here and nowhere else: since LIVE_STRATEGY_ROUTING_PLAN D2 a
 live run builds from ``make_strategy`` below, so an edit to this package is a
 live change.
-
-NOT a claim this beats the market: over the evaluated window it trails
-buy-and-hold by 9 205 points. The Calmar is earned by a small drawdown.
 """
-from pathlib import Path
 from typing import Any, Dict
 
 from ...exits.any_of import any_of
 from ...exits.pct_stop import EntryPercentStop
 from ...exits.profit_trail import profit_trail_from_knobs
 from .emitter import ThresholdEmitter
-from .ridge import LOOKBACK_BARS, RidgeForecaster, load_coefficients
+from .forecaster import make_forecaster
 from .trader import Trader
 
-# Tech: the ridge's frozen weights, fitted by ``ridge.fit_ridge`` on the night
-#       tape over bars whose 1140-bar target ends by 2024-01-18 03:35.
-# Why:  the exact file every ``strategy_test_1108_ridge`` backtest traded; a
-#       refit would have no out-of-sample test (user decision 2026-11-09).
-RIDGE_COEF = Path(__file__).with_name("ridge_h1140.json")
-
-# Tech: this session's default knobs — the twelve values `real_data.py`'s
-#       `--strategy` resolves against, keyed by the CLI destination name.
-# Why:  STRATEGY_SPLIT_PLAN §1/D4. Starting each package at its *pinned* config
-#       is what makes the split a pure refactor: `--strategy night` must
-#       reproduce the recorded run exactly (gate G1), so any deviation is a bug
-#       in the split rather than a strategy change. An explicit CLI flag still
-#       beats these; the run banner prints which knob came from where.
+# Tech: this session's default knobs — the values `real_data.py`'s `--strategy`
+#       resolves against, keyed by the CLI destination name.
+# Why:  STRATEGY_SPLIT_PLAN §1/D4: `--strategy night` must reproduce the
+#       recorded run exactly, so any deviation is a bug rather than a strategy
+#       change. An explicit CLI flag still beats these; the run banner prints
+#       which knob came from where.
 PARAMS: Dict[str, Any] = {
-    # forecaster -- the price ridge (2026-11-09). No model is loaded, so
-    # checkpoint is None. context_length is the live history window
-    # (live/runtime.py), which must hold the ridge's 3420-bar lookback plus
-    # the current bar; it was Toto2's 3008. horizon_bars is the ridge's target.
-    "checkpoint": None,
-    "context_length": LOOKBACK_BARS + 1,
-    "horizon_bars": 1140,
-    "stride_bars": 15,
-    # emitter -- band matched to Toto2's p00 Train trade count (2026-11-08):
-    # 238 trades against 246; it was ±0.0004 under Toto2.
-    "buy_threshold": 0.00044,
-    "sell_threshold": -0.00044,
-    "min_prob": 0.6,
+    # forecaster: Timestral-209M (forecaster.py), night_split_iter28
+    "checkpoint": "mistralai/Timestral-209M",
+    "context_length": 4096,
+    "horizon_bars": 120,
+    "stride_bars": 30,
+    # emitter
+    "buy_threshold": 0.00018,
+    "sell_threshold": -0.00018,
+    "min_prob": 0.5,
     "full_confidence_prob": 0.9,
+    # emitter filters (class defaults 3.0 / 3 / True / True), package-declared,
+    # reachable through ``--param``.
+    "min_trend_ticks": 3.0,
+    "short_window": 3,
+    "trend_filter": True,
+    "path_momentum": True,
     # trader
     "aggression_ticks": 0,
     "max_aggression_ticks": None,
     "max_position": 1,
     "forced_close": False,
-    # percent-stop knob — package-declared, beyond the twelve CLI knobs
-    # (D6/D7), reachable only through ``--param stop_pct=...``.
+    # trader gates (trader.py), in forecasts: a signal cannot close a position
+    # before 28 forecasts since its entry fill, and no signal opens for 28
+    # forecasts after a losing close. 0 turns a gate off.
+    "min_hold_signals": 28,
+    "loss_cooldown_signals": 28,
+    # percent stop off the entry price (exits/pct_stop.py); None is off.
     "stop_pct": 0.05,
-    # take-profit trail knobs (exits/profit_trail.py) — package-declared,
-    # reachable only through ``--param tp_arm_pct=...`` etc. tp_arm_pct: the
-    # trail does nothing until the best price since entry is this fraction of
-    # the entry in the position's favour; then EITHER tp_trail_pct (exit y off
-    # the best price) OR tp_giveback_frac (exit when the open gain falls to
-    # 1-f of its maximum). All None is off: no rule is built.
+    # take-profit trail knobs (exits/profit_trail.py). tp_arm_pct: the trail
+    # does nothing until the best price since entry is this fraction of the
+    # entry in the position's favour; then EITHER tp_trail_pct (exit y off the
+    # best price) OR tp_giveback_frac (exit when the open gain falls to 1-f of
+    # its maximum). All None is off: no rule is built.
     "tp_arm_pct": 0.07,
     "tp_giveback_frac": None,
-    "tp_trail_pct": 0.04,
-    # trail taper (autoresearch_night_tptrail_1116): the width falls linearly
-    # from tp_trail_pct at the arm to tp_trail_min_pct at tp_arm_pct +
-    # tp_trail_span of max gain. Both None is the fixed trail.
-    "tp_trail_min_pct": 0.032,
-    "tp_trail_span": 0.10,
+    "tp_trail_pct": 0.03,
 }
 
-# Tech: the knob's tuned value — 0.05, ADOPTED on simtrade_0929 (2026-10-18).
-# Why:  the 2026-10-18 width comparison (outputs/stopcmp_20261018_145644,
-#       whole night window, warmup 6000) scored none 7.2974 / 0.03 7.0854 /
-#       0.05 9.1078 / 0.07 8.8814 / 0.10 5.6650 / 0.20 and 0.30 = none
-#       (inert, max MAE 16.83%). 0.05 is the best cell and 0.07 sits close
-#       beside it — the one active width with a neighbour that also beats
-#       the incumbent: 381 trades, net +30271 (+1164), DD -3989 -> -3324,
-#       11 firings in the tape. It replaces 0.10 (260a033, the catastrophe
-#       rail), whose single firing sold the 2024-08-05 gap at -15% and
-#       widened DD to -5083. In-sample: night's settings were tuned on this
-#       same window (no held-out tail). User decision 2026-10-18. An
-#       explicit ``--param stop_pct=...`` still overrides it.
-
-# Tech: the take-profit trail's tuned values — arm 0.07 / trail 0.04, tapering
-#       to 0.032 at +17% max gain (span 0.10), ADOPTED on simtrade_0929
-#       (2026-11-16), composed with the 0.05 stop through any_of.
-# Why:  autoresearch_night_tptrail_1116 (NIGHT_TPTRAIL_POSTMORTEM.md), 15
-#       schedules, Train 70 / Test 30, vs no trail: arm 0.07 / trail 0.04
-#       passes all seven pass rules compared there (whole +2497 mean, +835
-#       without the 2025-04-07 week, Train +264, Test DD -13256 -> -12261);
-#       the taper adds +192 more (13/15) from exits moved minutes to hours
-#       earlier. Most of the gain is the 2025-04-07 short, shared by every
-#       schedule. User decision 2026-11-16. The rule is restorable, not
-#       adoptable: a held lot at restart needs best_price (--exit-state or
-#       exit_state_night.json). ``--param tp_arm_pct=none --param
-#       tp_trail_pct=none --param tp_trail_min_pct=none --param
-#       tp_trail_span=none`` turns it off.
-
-# Tech: the emitter knobs deliberately absent from PARAMS — `short_window`,
-#       `min_trend_ticks`, `path_momentum`, `trend_filter`.
-# Why:  `real_data.py` has never exposed them as flags, so every recorded run
-#       used `ThresholdEmitter`'s own class defaults (3 / 3.0 / True / True,
-#       which is also what `LiveConfig` declares). Leaving them to the copied
-#       emitter's defaults reproduces those runs exactly; a search that wants to
-#       move them edits `emitter.py`, which this package owns.
+# Tech: the exit values — stop 0.05, trail arm 0.07 / trail 0.03, no taper —
+#       composed through any_of; ADOPTED on simtrade_0929 2027-01-02.
+# Why:  the drawdown study's rounds 10 and 11 (SUMMARY.md): of 14 trail cells
+#       only arm 0.07 / trail 0.03 kept Train level (Calmar +0.0, 9/15) and it
+#       cut Test MTM DD % on 13/15; stops of 1-3 % lose Train, 4-6 % are
+#       Train-neutral and 0.05 was best on Test (DD % +3.2, 9/15). A held lot
+#       at restart needs the trail's best_price (--exit-state or
+#       exit_state_night.json). ``--param stop_pct=none`` / ``--param
+#       tp_arm_pct=none --param tp_trail_pct=none`` turn them off.
 
 
 def make_strategy(
@@ -161,29 +122,22 @@ def make_strategy(
     #       matches `run.fee_sensitivity_sweep`'s `make_emitter`/`make_forecaster`
     #       convention, which exists because these objects are stateful and
     #       reusing one across runs silently produces wrong numbers.
-    # Tech: build the ridge from the frozen weights, refusing a horizon_bars
-    #       other than the one they were fitted for and a context_length too
-    #       short for the ridge's lookback.
-    # Why:  params.json and the live banner record horizon_bars, so a mismatch
-    #       would describe a different forecast from the one traded. Live keeps
-    #       exactly context_length bars of history; shorter than the lookback,
-    #       the ridge would predict 0 at every bar and never trade.
-    coef = load_coefficients(str(RIDGE_COEF))
-    if p["horizon_bars"] != coef["target_bars"]:
-        raise ValueError(f"horizon_bars {p['horizon_bars']} != the ridge's target_bars {coef['target_bars']}")
-    if p["context_length"] < LOOKBACK_BARS + 1:
-        raise ValueError(f"context_length {p['context_length']} < {LOOKBACK_BARS + 1}, the ridge's lookback + 1; "
-                         "live would hold too little history to forecast")
-    forecaster = RidgeForecaster(
+    forecaster = make_forecaster(
         warmup_bars=warmup_bars,
-        forecast_stride_bars=p["stride_bars"],
-        coefficients=coef,
+        stride_bars=p["stride_bars"],
+        horizon_bars=p["horizon_bars"],
+        context_length=p["context_length"],
+        checkpoint=p["checkpoint"],
     )
     emitter = ThresholdEmitter(
         buy_threshold=p["buy_threshold"],
         sell_threshold=p["sell_threshold"],
         min_prob=p["min_prob"],
         full_confidence_prob=p["full_confidence_prob"],
+        min_trend_ticks=p["min_trend_ticks"],
+        short_window=p["short_window"],
+        trend_filter=p["trend_filter"],
+        path_momentum=p["path_momentum"],
     )
 
     def make_trader(execution: Any) -> Trader:
@@ -193,6 +147,8 @@ def make_strategy(
             aggression_ticks=p["aggression_ticks"],
             max_position=p["max_position"],
             max_aggression_ticks=p["max_aggression_ticks"],
+            min_hold_signals=p["min_hold_signals"],
+            loss_cooldown_signals=p["loss_cooldown_signals"],
         )
 
     # Tech: build the percent stop and the take-profit trail from their knobs
@@ -207,9 +163,7 @@ def make_strategy(
         EntryPercentStop(stop_pct=p["stop_pct"])
         if p["stop_pct"] is not None else None,
         profit_trail_from_knobs(p["tp_arm_pct"], p["tp_trail_pct"],
-                                p["tp_giveback_frac"],
-                                trail_min_pct=p["tp_trail_min_pct"],
-                                trail_span_pct=p["tp_trail_span"]),
+                                p["tp_giveback_frac"]),
     ])
 
     return {

@@ -274,11 +274,11 @@ class LiveConfig:
 
 
 # Tech: SIMTRADE_0929 — the NIGHT deployment's provenance is cleared
-#       (`source_commit`/`source_calmar` None), because its package now trades
-#       `night_iter30` (`4cbc1e6`, branch `autoresearch_night_1004`, whole-data
-#       Calmar 7.2974, 376 trades), a row that lives only in that branch's
-#       `results_night.tsv`. It replaced `night_iter10` (`6159a4c`, Calmar
-#       6.5793) on 2026-10-05.
+#       (`source_commit`/`source_calmar` None). Since 2027-01-02 its package
+#       trades Timestral `night_split_iter28` (`39bf39c`) with the iter28
+#       drawdown study's hold28_cool28 gates, trail 7 %/3 % and stop 5 %
+#       (branch `autoresearch_night_iter28_dd_1231`), which replaced the price
+#       ridge (2026-11-09), which replaced `night_iter30` (`4cbc1e6`).
 # Why:  SIMTRADE_0929_PLAN step 5. `results.tsv` has no row for these settings,
 #       so the 4282d33 pin below would name a strategy this deployment no longer
 #       trades. None is the honest value (the same one FULL-DAY used); the source
@@ -328,13 +328,13 @@ class LiveConfig:
 PINNED = LiveConfig(
     source_commit=None,
     source_calmar=None,
-    source_dataset=r"\\DESKTOP-SQUIRRE\dataset\RPT\TXF_RPT_minute_night.csv",
+    source_dataset=r"\\DESKTOP-SQUIRRE\dataset\RPT\TXF_RPT_minute_night_front.csv",
     source_note=(
-        "SIMTRADE_0929: night_iter30 (4cbc1e6, autoresearch_night_1004); "
-        "Calmar 7.2974 on the WHOLE eval window (no held-out tail), 376 "
-        "trades; recorded in that branch's results_night.tsv only, not "
-        "results.tsv. band +-0.0004, min_prob 0.6, min_trend_ticks 10, "
-        "stride 15, two-sided"
+        "SIMTRADE_0929 2027-01-02: night_split_iter28 (39bf39c, Timestral-209M "
+        "ctx 4096 h120 stride 30, band +-0.00018) + hold28_cool28 + trail "
+        "arm 7 %/trail 3 % + stop 5 % (autoresearch_night_iter28_dd_1231); "
+        "15-schedule medians Train Calmar 5.1, Test MTM DD -28 %; Train to "
+        "2024-02-28, Test seen while choosing trail and stop"
     ),
     policy=SessionPolicy.night(),
 )

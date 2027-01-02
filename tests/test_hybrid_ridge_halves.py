@@ -59,15 +59,16 @@ def test_a_day_bar_never_reaches_the_night_features():
     assert fc.forecast_series_batch(list(ts), shocked, [b])[0].payload == base.payload
 
 
-def test_the_night_half_matches_live_nights_ridge_on_night_bars():
-    """The night half on a full-day series = live night's RidgeForecaster on that
-    series' NIGHT rows: the exact-parity property, synthetically."""
-    from forecast_eval.strategy.night.ridge import RidgeForecaster, load_coefficients
-    from forecast_eval.strategy.night.wiring import RIDGE_COEF
+def test_the_night_half_matches_a_plain_ridge_on_night_bars():
+    """The night half on a full-day series = a plain RidgeForecaster on that
+    series' NIGHT rows: the exact-parity property, synthetically. (The plain
+    ridge was live night's until 2027-01-02; the half's own copy stands in.)"""
+    from pathlib import Path
+    from forecast_eval.strategy.hybrid.night_half.ridge import RidgeForecaster, load_coefficients
     ts, px = _tape()
     m = night_fc.session_mask(ts)
     # the same weights in both: the half's own are the front-tape refit since 2026-12-03
-    coef = load_coefficients(str(RIDGE_COEF.parent.parent / "hybrid" / "night_half" / "ridge_h1140_front.json"))
+    coef = load_coefficients(str(Path(night_fc.__file__).with_name("ridge_h1140_front.json")))
     live = RidgeForecaster(warmup_bars=0, forecast_stride_bars=15, coefficients=coef)
     half = wiring.make_strategy(warmup_bars=0)["forecaster"].halves["NIGHT"]
     nts, npx = list(ts[m]), px[m]
