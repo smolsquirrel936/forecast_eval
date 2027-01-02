@@ -605,6 +605,39 @@ def test_an_agreeing_or_missing_ledger_raises_nothing(tmp_path, monkeypatch):
         assert "Now (fill ledger): Night -1." in _positions_line(data)["html"]
 
 
+def test_a_soak_with_a_ledger_but_no_run_folder_is_listed_ledger_only(tmp_path, monkeypatch):
+    # 2026-12-28: night's live_night_* folder was deleted with the night research
+    # while fills_night.csv survived; night vanished from the page until this
+    _fake_packages(tmp_path, monkeypatch)
+    out, log = _outputs(tmp_path)
+    (out / "soak_epoch_day.json").write_text(json.dumps(
+        {"soak_id": "soak_day", "started_at": "2026-09-30T08:00:00", "retired": []}))
+    (out / "fills_day.csv").write_text(
+        LEDGER_HEAD + "\n2026-09-30 09:00:00,BUY,100.0,1,0.02,soak_day,TXFK6\n"
+        "2026-09-30 10:00:00,SELL,103.0,1,0.0206,soak_day,TXFK6\n", encoding="utf-8")
+    deps = {d.slug: d for d in sr.find_deployments(out)}
+    assert deps["night"].run_dir is not None                    # a folder: as before
+    day = deps["day"]
+    assert day.run_dir is None and day.run_dirs == ()
+    assert day.params["strategy_package"] == "day" and day.params["sessions"] == ["DAY"]
+    assert day.params["max_aggression_ticks"] is None           # the package's PARAMS
+    assert day.params["soak_id"] == "soak_day"
+    data = sr.collect(out, log, NOW, processes=_procs(), hardware=HW, tz=UTC)
+    run = next(r for r in data["runs"] if r["slug"] == "day")
+    assert run["ledger_only"] is True and run["dir"] is None and run["dirs"] == []
+    assert run["position"]["ledger_now"] == 0
+    assert run["bars"] == 0
+    assert "none — ledger only" in sr.render(data)
+
+
+def test_a_soak_with_neither_folder_nor_ledger_is_not_listed(tmp_path, monkeypatch):
+    _fake_packages(tmp_path, monkeypatch)
+    out, _ = _outputs(tmp_path)
+    (out / "soak_epoch_day.json").write_text(json.dumps(
+        {"soak_id": "soak_day", "started_at": "2026-09-30T08:00:00", "retired": []}))
+    assert [d.slug for d in sr.find_deployments(out)] == ["night"]
+
+
 # ---- fills the deployment never saw (a flatten while stopped) -----------------
 
 def test_a_ledger_fill_closes_the_open_lot_and_books_the_round_trip():
