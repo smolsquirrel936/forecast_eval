@@ -126,11 +126,19 @@ def session_of(ts: datetime) -> Optional[Dict[str, Any]]:
 @dataclass(frozen=True)
 class Deployment:
     slug: str
-    run_dir: Path                       # the newest folder: the one being written to
+    run_dir: Optional[Path]             # the newest folder: the one being written to;
+                                        # None for a ledger-only deployment (below)
     params: Dict[str, Any]
     soak: Dict[str, Any]
     restart: Dict[str, Any]
     run_dirs: Tuple[Path, ...] = ()     # every folder of the soak, oldest first
+
+
+def _dirs(dep: Deployment) -> Tuple[Path, ...]:
+    # Tech: the soak's run folders, oldest first: `run_dirs`, else the one
+    #       `run_dir`, else none (a ledger-only deployment).
+    # Why:  one place for the fallback every reader of the folders shares.
+    return dep.run_dirs or ((dep.run_dir,) if dep.run_dir is not None else ())
 
 
 def _read_json(path: Path) -> Optional[Dict[str, Any]]:
@@ -176,14 +184,47 @@ def find_deployments(outputs: Path) -> List[Deployment]:
     for epoch in sorted(outputs.glob("soak_epoch_*.json")):
         slug = epoch.stem[len("soak_epoch_"):]
         soak = _read_json(epoch)
-        if not soak or soak.get("soak_id") not in by_soak:
+        if not soak:
+            continue
+        restart = _read_json(outputs / f"live_restart_{slug}.json") or {}
+        # Tech: a soak with no run folder but a fill ledger is listed with no
+        #       folder (`run_dir` None) and params built from its live config
+        #       and the package's current `PARAMS` (`_ledger_only_params`).
+        # Why:  the ledger is the deployment's record (position, fills, P&L),
+        #       and it outlives its run folders: on 2026-12-28 night's
+        #       `live_night_*` folder was deleted with the night research, and
+        #       night vanished from the page while its ledger still held its
+        #       trades. Without a ledger there is nothing to show.
+        if soak.get("soak_id") not in by_soak:
+            if (outputs / f"fills_{slug}.csv").is_file():
+                out.append(Deployment(slug, None, _ledger_only_params(slug, soak),
+                                      soak, restart, ()))
             continue
         run_dirs = tuple(sorted(by_soak[soak["soak_id"]], key=lambda d: d.name))
         run_dir = run_dirs[-1]
         params = _read_json(run_dir / "params.json") or {}
-        restart = _read_json(outputs / f"live_restart_{slug}.json") or {}
         out.append(Deployment(slug, run_dir, params, soak, restart, run_dirs))
     return out
+
+
+def _ledger_only_params(slug: str, soak: Dict[str, Any]) -> Dict[str, Any]:
+    # Tech: the params a ledger-only deployment shows: the package's current
+    #       `PARAMS` (read with `ast`), its package and sessions from the live
+    #       config whose file slug this is, the soak id, and the package's
+    #       hash now (the page labels it so); no git commit, since no run
+    #       recorded one.
+    # Why:  with no run folder there is no `params.json`; the package is what
+    #       the deployment's next start will trade. `live.config` is plain data
+    #       (it imports a strategy only inside methods not called here), so
+    #       this keeps the module's "never imports a strategy" promise.
+    from .config import CONFIGS
+    cfg = next((c for c in CONFIGS.values() if c.policy.cache_slug() == slug), None)
+    package = cfg.strategy_package if cfg is not None else slug
+    return {**package_params(package), "strategy_package": package,
+            "sessions": sorted(cfg.policy.sessions) if cfg is not None else [],
+            "soak_id": soak.get("soak_id"),
+            "strategy_sha": (strategy_sha(package)
+                             if (PACKAGE_ROOT / "strategy" / package).is_dir() else None)}
 
 
 def package_params(package: str) -> Dict[str, Any]:
@@ -267,7 +308,7 @@ def _fill_price_gaps(ticks: Any, dep: Deployment, outputs: Path, marks: Any) -> 
         df["timestamp"] = pd.to_datetime(df["timestamp"], format="mixed")
         return df[(df["timestamp"] >= lo) & (df["timestamp"] <= hi)]
 
-    own = {Path(d).resolve() for d in (dep.run_dirs or (dep.run_dir,))}
+    own = {Path(d).resolve() for d in _dirs(dep)}
     others = []
     for capture in sorted(outputs.glob("live_*/ticks.csv")):
         if capture.parent.resolve() in own:
@@ -368,8 +409,8 @@ def collect_performance(dep: Deployment, *, ledger_fills: List[Dict[str, str]] =
     #       replays its fills — see `collect_run`), and the same reader and the
     #       same defaults are what make these numbers the per-run report's
     #       numbers rather than a second implementation of them.
-    trades = reports._read_artifact(dep.run_dir, "trades")
-    fills = reports._read_artifact(dep.run_dir, "fills")
+    trades = reports._read_artifact(dep.run_dir, "trades") if dep.run_dir else None
+    fills = reports._read_artifact(dep.run_dir, "fills") if dep.run_dir else None
     # Tech: in `ledger_only` mode start from empty frames in the artifacts'
     #       columns, so only the ledger's fills and round trips go in below.
     # Why:  the newest folder's fills.csv is not the venue's record: a
@@ -379,7 +420,7 @@ def collect_performance(dep: Deployment, *, ledger_fills: List[Dict[str, str]] =
     #       chart drew a SELL @ 35765 at 03:30 against a market near 34000 — and
     #       a ledger replayed afterwards (2026-11-19, 11-21) no longer matches
     #       any run folder. The user's decision (2026-11-21): show the ledger.
-    if ledger_only:
+    if ledger_only or dep.run_dir is None:
         trades = pd.DataFrame(columns=list(TradeRecord.__dataclass_fields__))
         fills = pd.DataFrame(columns=["timestamp", "side", "fill_price", "quantity", "fee"])
     # Tech: append the ledger-only fills and the round trips they close, in the
@@ -416,7 +457,7 @@ def collect_performance(dep: Deployment, *, ledger_fills: List[Dict[str, str]] =
     # Why:  `prices.soak_price_series` would also give this line, but it writes
     #       `prices_<slug>.csv`, and this report must never write anywhere but
     #       its own output. The soak's folders are the ones its fills came from.
-    frames = [f for f in (minute_series(rd / "ticks.csv") for rd in dep.run_dirs or (dep.run_dir,))
+    frames = [f for f in (minute_series(rd / "ticks.csv") for rd in _dirs(dep))
               if f is not None]
     ticks = pd.concat(frames).sort_values("timestamp", ignore_index=True) if frames else None
 
@@ -695,7 +736,7 @@ def with_catchup(tx: Dict[str, Any], catchup: Optional[Dict[str, Any]]) -> Dict[
 def collect_run(dep: Deployment, outputs: Path, now: datetime) -> Dict[str, Any]:
     """Everything the report shows about one deployment, as plain JSON-able data."""
     params, d = dep.params, dep.run_dir
-    dirs = list(dep.run_dirs or (d,))
+    dirs = list(_dirs(dep))
     package = params.get("strategy_package") or dep.slug
     # Tech: every run folder's session.jsonl, oldest first, each record tagged
     #       with the index of the folder it came from (`_run`).
@@ -863,7 +904,8 @@ def collect_run(dep: Deployment, outputs: Path, now: datetime) -> Dict[str, Any]
     #       and trades.csv already cover the whole soak and summing them would
     #       double-count. Orders are not replayed, so each folder holds only its own.
     orders = [r for rd in dirs for r in _rows(rd / "orders.csv")]
-    fills, trades = (_rows(d / f) for f in ("fills.csv", "trades.csv"))
+    fills, trades = ((_rows(d / f) if d is not None else [])
+                     for f in ("fills.csv", "trades.csv"))
     # Tech: the fill ledger; this soak's rows dated after the folder's last fill.
     # Why:  a fill booked while the deployment was stopped (a flatten, §6.2; a
     #       hand-added row, §6.9) is in the ledger and in no run folder, so the
@@ -925,7 +967,8 @@ def collect_run(dep: Deployment, outputs: Path, now: datetime) -> Dict[str, Any]
                           collect_catchup(outputs / f"catchup_{dep.slug}.csv"))
 
     return {
-        "slug": dep.slug, "package": package, "dir": d.name, "dirs": [x.name for x in dirs],
+        "slug": dep.slug, "package": package, "dir": d.name if d else None,
+        "dirs": [x.name for x in dirs], "ledger_only": d is None,
         "started": started.isoformat(), "uptime_h": (now - started).total_seconds() / 3600,
         "heartbeat": hb,
         "heartbeat_age_s": max(0.0, (now - datetime.fromisoformat(hb)).total_seconds()) if hb else None,

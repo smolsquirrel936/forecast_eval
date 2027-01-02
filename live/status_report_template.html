@@ -387,11 +387,11 @@ function renderSessions() {
 }
 function renderBasic() {
   $("basic-lede").textContent = `When each deployment started, how long it has run, and which trading sessions it has covered. Sessions: day ${SH.day_open}–${SH.day_close}, night ${SH.night_open}–${SH.night_close} (next day).`;
-  const sha = r => r.params.package_sha_now == null ? "" : r.params.package_sha_now === r.params.strategy_sha
+  const sha = r => r.ledger_only ? " (the package now; no run has recorded one)" : r.params.package_sha_now == null ? "" : r.params.package_sha_now === r.params.strategy_sha
     ? " (unchanged since start)" : ` <b>— package changed since start (now <code>${esc(r.params.package_sha_now)}</code>)</b>`;
   table("tb-basic", ["", ...RUNS.map(runKey)], [
     ["Status", ...RUNS.map(r => r.running ? `Running (PID ${r.pid})` : "<b>Stopped</b> — no live process found")],
-    ["Run folder", ...RUNS.map(r => `<code>${esc(r.dir)}</code>` + ((r.dirs || []).length > 1 ? ` <span class="small">(+${r.dirs.length - 1} earlier in this soak)</span>` : ""))],
+    ["Run folder", ...RUNS.map(r => r.ledger_only ? "none — ledger only (<code>fills_" + esc(r.slug) + ".csv</code>); knobs are the package's current <code>PARAMS</code>" : `<code>${esc(r.dir)}</code>` + ((r.dirs || []).length > 1 ? ` <span class="small">(+${r.dirs.length - 1} earlier in this soak)</span>` : ""))],
     ["Started", ...RUNS.map(r => fdt(r.started))],
     ["Uptime", ...RUNS.map(r => dur(r.uptime_h))],
     ["Trades sessions", ...RUNS.map(r => esc(r.params.sessions.join(" + ")))],

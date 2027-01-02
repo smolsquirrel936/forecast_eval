@@ -24,6 +24,7 @@ snapshot by nature.
 | Section | Source |
 |---|---|
 | Which deployments exist | each `soak_epoch_<slug>.json` in `--outputs`, matched to **every** `live_*` folder with the same `soak_id`, oldest first |
+| A deployment with no run folder (since 2027-01-02) | listed **ledger only** when `fills_<slug>.csv` exists: position, fills and P&L from the ledger, knobs from the package's current `PARAMS` (with its live config's sessions), no bars, forecasts or orders. Night's folder was deleted on 2026-12-28 while its ledger was kept; without this the page dropped night. A soak with neither folder nor ledger is still left out |
 | Running or stopped, PID | `python.exe` processes running `-m forecast_eval.live.cli --strategy X`. Only the leaf of the `uv` → venv shim → interpreter chain counts |
 | Sessions, bars, decisions, re-logins, alerts | every folder's `session.jsonl`, in order |
 | Ticks | every folder's `ticks.csv` |
